@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>며칠 후 계산기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Oswald:wght@500;600&display=swap">
+<style>
+/* Layout: inputs on the left, the answer as a tear-off daily calendar page (일력) on the right; stacks on phones */
+:root {
+  --bg: #eceef2;
+  --paper: #ffffff;
+  --field: #f5f6f9;
+  --ink: #1a2130;
+  --muted: #5d6677;
+  --line: #d6dae2;
+  --strip: #1a2130;
+  --on-ink: #ffffff;
+  --sun: #cf2f28;
+  --sat: #2356c4;
+  --focus: #2356c4;
+  --shadow: 0 1px 0 rgba(26, 33, 48, .05), 0 18px 36px -18px rgba(26, 33, 48, .35);
+  --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  --font-num: "Oswald", "Arial Narrow", "IBM Plex Sans KR", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141a;
+    --paper: #1a1f28;
+    --field: #212732;
+    --ink: #e6e9ef;
+    --muted: #9aa2b2;
+    --line: #2d333f;
+    --strip: #323a49;
+    --on-ink: #11141a;
+    --sun: #ff6b63;
+    --sat: #7ba1ff;
+    --focus: #7ba1ff;
+    --shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 18px 36px -18px rgba(0, 0, 0, .7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141a;
+  --paper: #1a1f28;
+  --field: #212732;
+  --ink: #e6e9ef;
+  --muted: #9aa2b2;
+  --line: #2d333f;
+  --strip: #323a49;
+  --on-ink: #11141a;
+  --sun: #ff6b63;
+  --sat: #7ba1ff;
+  --focus: #7ba1ff;
+  --shadow: 0 1px 0 rgba(0, 0, 0, .3), 0 18px 36px -18px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.55;
+  -webkit-text-size-adjust: 100%;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+.wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+
+header { display: grid; gap: 6px; margin-bottom: 32px; }
+h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 1.25rem + 1.5vw, 2.25rem);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.lede { margin: 0; color: var(--muted); max-width: 44ch; }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 340px);
+  gap: 48px;
+  align-items: start;
+}
+@media (max-width: 780px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+}
+
+/* ---------- form ---------- */
+form { display: grid; gap: 26px; min-width: 0; }
+.field { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+.label { font-size: .875rem; font-weight: 600; letter-spacing: .01em; padding: 0; }
+.hint { margin: 0; font-size: .8125rem; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+
+input[type="date"],
+input[type="number"] {
+  font: inherit;
+  font-size: 1.125rem;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0 14px;
+  min-height: 52px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+input[type="date"] { flex: 1 1 200px; }
+input[type="number"] { width: 100%; padding-right: 44px; -moz-appearance: textfield; }
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.num { position: relative; flex: 1 1 160px; min-width: 0; }
+.num .unit {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+button { font: inherit; cursor: pointer; }
+.btn {
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-weight: 600;
+}
+.btn:hover { border-color: var(--muted); }
+
+.seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.seg label { position: relative; display: grid; }
+.seg input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.seg span {
+  display: grid;
+  place-items: center;
+  min-width: 58px;
+  padding: 0 14px;
+  border-radius: 7px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.seg input:checked + span { background: var(--ink); color: var(--on-ink); }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  font-size: .875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.chip:hover { border-color: var(--muted); }
+.chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+
+.check { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 3px 0 0; accent-color: var(--ink); flex: none; }
+.check strong { display: block; font-size: .9375rem; font-weight: 600; }
+
+.error {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--sun);
+  color: var(--sun);
+  font-size: .9375rem;
+  font-weight: 500;
+}
+
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.seg input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+/* ---------- tear-off calendar page ---------- */
+.result { min-width: 0; transition: opacity .2s; }
+.result.is-stale { opacity: .45; }
+
+.page {
+  --tone: var(--ink);
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  background: var(--paper);
+  border-radius: 4px 4px 12px 12px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  padding-bottom: 18px;
+}
+.page[data-tone="sun"] { --tone: var(--sun); }
+.page[data-tone="sat"] { --tone: var(--sat); }
+
+.strip {
+  justify-self: stretch;
+  height: 24px;
+  background: var(--strip);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 128px;
+}
+.strip i { width: 9px; height: 9px; border-radius: 50%; background: var(--bg); }
+.perf { justify-self: stretch; margin-top: 7px; border-top: 2px dotted var(--line); }
+
+.page-top {
+  justify-self: stretch;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 20px 0;
+}
+.ym { font-size: 1.0625rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tag {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: .8125rem;
+  font-weight: 600;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.day {
+  margin-top: 2px;
+  font-family: var(--font-num);
+  font-weight: 600;
+  font-size: clamp(7.5rem, 6rem + 6vw, 10rem);
+  line-height: 1;
+  letter-spacing: -0.01em;
+  color: var(--tone);
+  font-variant-numeric: tabular-nums;
+}
+.wd { font-size: 1.375rem; font-weight: 700; color: var(--tone); letter-spacing: .04em; }
+.holiday { margin-top: 2px; font-size: .875rem; font-weight: 600; color: var(--sun); }
+.page-foot {
+  justify-self: stretch;
+  margin-top: 16px;
+  padding: 12px 20px 0;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .day.flip { animation: flip .32s cubic-bezier(.2, .7, .3, 1); }
+  @keyframes flip {
+    from { transform: translateY(-10px); opacity: .25; }
+    to { transform: none; opacity: 1; }
+  }
+}
+
+.sentence { margin: 20px 0 0; font-size: 1.0625rem; line-height: 1.6; }
+.sentence strong { font-weight: 700; color: var(--tone, var(--ink)); }
+
+.actions { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
+.actions .btn { min-height: 40px; padding: 0 14px; font-size: .875rem; }
+.copied { font-size: .8125rem; color: var(--muted); }
+
+.meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.meta dt { font-size: .75rem; font-weight: 600; letter-spacing: .04em; color: var(--muted); }
+.meta dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>며칠 후 계산기</h1>
+    <p class="lede">기준 날짜와 일수를 넣으면 그날이 몇 월 며칠, 무슨 요일인지 바로 알려 줍니다.</p>
+  </header>
+
+  <div class="layout">
+    <form id="form" novalidate>
+      <div class="field">
+        <label class="label" for="start">기준 날짜</label>
+        <div class="row">
+          <input type="date" id="start" required>
+          <button type="button" class="btn" id="today">오늘</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="label" for="days">며칠</label>
+        <div class="row">
+          <div class="num">
+            <input type="number" id="days" inputmode="numeric" min="0" max="100000" step="1" value="100">
+            <span class="unit">일</span>
+          </div>
+          <div class="seg" role="radiogroup" aria-label="방향">
+            <label><input type="radio" name="dir" id="dir-after" value="1" checked><span>후</span></label>
+            <label><input type="radio" name="dir" id="dir-before" value="-1"><span>전</span></label>
+          </div>
+        </div>
+        <div class="chips" id="chips" aria-label="자주 쓰는 일수">
+          <button type="button" class="chip" data-days="7">7일</button>
+          <button type="button" class="chip" data-days="30">30일</button>
+          <button type="button" class="chip" data-days="50">50일</button>
+          <button type="button" class="chip" data-days="100">100일</button>
+          <button type="button" class="chip" data-days="200">200일</button>
+          <button type="button" class="chip" data-days="365">365일</button>
+          <button type="button" class="chip" data-days="500">500일</button>
+          <button type="button" class="chip" data-days="1000">1000일</button>
+        </div>
+      </div>
+
+      <label class="check" for="inclusive">
+        <input type="checkbox" id="inclusive">
+        <span>
+          <strong>기준 날짜를 1일째로 세기</strong>
+          <span class="hint">사귄 날, 아기 태어난 날처럼 첫날을 1일로 세는 기념일 방식입니다. 이때 100일째는 99일 후가 됩니다.</span>
+        </span>
+      </label>
+
+      <p class="error" id="error" role="alert" hidden></p>
+    </form>
+
+    <section class="result" id="result" aria-live="polite">
+      <div class="page" id="page">
+        <div class="strip" aria-hidden="true"><i></i><i></i></div>
+        <div class="perf" aria-hidden="true"></div>
+        <div class="page-top">
+          <span class="ym" id="ym"></span>
+          <span class="tag" id="tag"></span>
+        </div>
+        <div class="day" id="day"></div>
+        <div class="wd" id="wd"></div>
+        <div class="holiday" id="holiday" hidden></div>
+        <div class="page-foot" id="calc"></div>
+      </div>
+
+      <p class="sentence" id="sentence"></p>
+      <div class="actions">
+        <button type="button" class="btn" id="copy">결과 복사</button>
+        <span class="copied" id="copied" role="status"></span>
+      </div>
+
+      <dl class="meta">
+        <div><dt>오늘 기준</dt><dd id="dday"></dd></div>
+        <div><dt>날짜 간격</dt><dd id="gap"></dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DAY_MS = 86400000;
+  var MAX_DAYS = 100000;
+  var WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"];
+  // 양력 고정 공휴일 (2013년 한글날 재지정 이후 기준으로만 표시)
+  var HOLIDAYS = {
+    "1-1": "신정", "3-1": "삼일절", "5-5": "어린이날", "6-6": "현충일",
+    "8-15": "광복절", "10-3": "개천절", "10-9": "한글날", "12-25": "성탄절"
+  };
+
+  function $(id) { return document.getElementById(id); }
+  function pad(n) { return String(n).padStart(2, "0"); }
+  function num(n) { return n.toLocaleString("ko-KR"); }
+
+  // All dates are UTC midnights so that adding days never trips over DST.
+  function utc(y, m, d) {
+    var dt = new Date(0);
+    dt.setUTCFullYear(y, m - 1, d);
+    return dt.getTime();
+  }
+  function parseISO(s) {
+    var m = /^(\d{4,6})-(\d{2})-(\d{2})$/.exec(s || "");
+    if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3];
+    var t = utc(y, mo, d);
+    var p = parts(t);
+    return (p.y === y && p.m === mo && p.d === d) ? t : null;
+  }
+  function parts(t) {
+    var dt = new Date(t);
+    return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), w: dt.getUTCDay() };
+  }
+  function toISO(t) {
+    var p = parts(t);
+    return String(p.y).padStart(4, "0") + "-" + pad(p.m) + "-" + pad(p.d);
+  }
+  function today() {
+    var n = new Date();
+    return utc(n.getFullYear(), n.getMonth() + 1, n.getDate());
+  }
+  function addDays(t, n) { return t + n * DAY_MS; }
+
+  function longDate(p) { return p.y + "년 " + p.m + "월 " + p.d + "일 " + WEEKDAYS[p.w] + "요일"; }
+  function shortDate(p) { return p.y + ". " + p.m + ". " + p.d + " (" + WEEKDAYS[p.w] + ")"; }
+  function holidayOf(p) { return p.y >= 2013 ? HOLIDAYS[p.m + "-" + p.d] || "" : ""; }
+  function ddayLabel(diff) {
+    if (diff === 0) return "D-Day";
+    return diff > 0 ? "D-" + num(diff) : "D+" + num(-diff);
+  }
+
+  var els = {
+    form: $("form"), start: $("start"), days: $("days"), inclusive: $("inclusive"),
+    after: $("dir-after"), error: $("error"), result: $("result"), page: $("page"),
+    ym: $("ym"), tag: $("tag"), day: $("day"), wd: $("wd"), holiday: $("holiday"),
+    calc: $("calc"), sentence: $("sentence"), dday: $("dday"), gap: $("gap"),
+    copy: $("copy"), copied: $("copied"), chips: $("chips")
+  };
+  var lastISO = "";
+  var plainSentence = "";
+
+  function fail(msg) {
+    els.error.textContent = msg;
+    els.error.hidden = false;
+    els.result.classList.add("is-stale");
+  }
+
+  function syncChips() {
+    var v = els.days.value.trim();
+    els.chips.querySelectorAll(".chip").forEach(function (c) {
+      c.setAttribute("aria-pressed", String(c.dataset.days === v));
+    });
+  }
+
+  function compute() {
+    syncChips();
+    els.copied.textContent = "";
+
+    var startT = parseISO(els.start.value);
+    if (startT === null) return fail("기준 날짜를 골라 주세요.");
+
+    var raw = els.days.value.trim();
+    if (!/^\d+$/.test(raw)) return fail("며칠인지 0 이상의 정수로 입력해 주세요.");
+    var n = parseInt(raw, 10);
+    if (n > MAX_DAYS) return fail(num(MAX_DAYS) + "일 이하로 입력해 주세요.");
+
+    var inclusive = els.inclusive.checked;
+    if (inclusive && n < 1) return fail("기준 날짜를 1일째로 셀 때는 1일 이상을 입력해 주세요.");
+
+    var dir = els.after.checked ? 1 : -1;
+    var offset = inclusive ? n - 1 : n;
+    var resT = addDays(startT, dir * offset);
+    var s = parts(startT), r = parts(resT);
+    if (r.y < 1) return fail("결과가 서기 1년보다 앞이라 계산할 수 없어요.");
+
+    els.error.hidden = true;
+    els.result.classList.remove("is-stale");
+
+    var holiday = holidayOf(r);
+    var tone = (holiday || r.w === 0) ? "sun" : (r.w === 6 ? "sat" : "ink");
+    var diff = Math.round((resT - today()) / DAY_MS);
+
+    els.page.dataset.tone = tone;
+    els.result.style.setProperty("--tone", "var(--" + tone + ")");
+    els.ym.textContent = r.y + "년 " + r.m + "월";
+    els.tag.textContent = ddayLabel(diff);
+    els.day.textContent = r.d;
+    els.wd.textContent = WEEKDAYS[r.w] + "요일";
+    els.holiday.textContent = holiday;
+    els.holiday.hidden = !holiday;
+    els.calc.textContent = shortDate(s) + (dir > 0 ? " + " : " − ") + num(offset) + "일";
+
+    var dirWord = dir > 0 ? "후는" : "전은";
+    var lead;
+    if (!inclusive) {
+      lead = longDate(s) + "부터 " + num(n) + "일 " + dirWord + " ";
+    } else if (dir > 0) {
+      lead = longDate(s) + "을 1일째로 세면 " + num(n) + "일째 되는 날은 ";
+    } else {
+      lead = longDate(s) + "을 1일째로 거꾸로 세면 " + num(n) + "일째 되는 날은 ";
+    }
+    var answer = longDate(r) + (holiday ? " (" + holiday + ")" : "");
+    plainSentence = lead + answer + "입니다.";
+    els.sentence.textContent = "";
+    els.sentence.append(lead);
+    var strong = document.createElement("strong");
+    strong.textContent = answer;
+    els.sentence.append(strong, "입니다.");
+
+    els.dday.textContent = diff === 0 ? "D-Day (오늘)" : ddayLabel(diff) + (diff > 0 ? " (" + num(diff) + "일 남음)" : " (" + num(-diff) + "일 지남)");
+    var w = Math.floor(offset / 7), rem = offset % 7;
+    var weeks = w === 0 ? "" : " · " + num(w) + "주" + (rem ? " " + rem + "일" : "");
+    els.gap.textContent = num(offset) + "일" + weeks;
+
+    var iso = toISO(resT);
+    if (iso !== lastISO) {
+      els.day.classList.remove("flip");
+      void els.day.offsetWidth;
+      els.day.classList.add("flip");
+      lastISO = iso;
+    }
+  }
+
+  els.form.addEventListener("submit", function (e) { e.preventDefault(); compute(); });
+  els.form.addEventListener("input", compute);
+  els.form.addEventListener("change", compute);
+  $("today").addEventListener("click", function () { els.start.value = toISO(today()); compute(); });
+  els.chips.addEventListener("click", function (e) {
+    var chip = e.target.closest(".chip");
+    if (!chip) return;
+    els.days.value = chip.dataset.days;
+    compute();
+  });
+
+  els.copy.addEventListener("click", function () {
+    if (!plainSentence) return;
+    function selectFallback() {
+      var range = document.createRange();
+      range.selectNodeContents(els.sentence);
+      var sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      els.copied.textContent = "문장을 선택해 두었어요. 직접 복사해 주세요.";
+    }
+    try {
+      navigator.clipboard.writeText(plainSentence).then(function () {
+        els.copied.textContent = "복사했어요.";
+      }, selectFallback);
+    } catch (err) {
+      selectFallback();
+    }
+  });
+
+  els.start.value = toISO(today());
+  compute();
+
+  // Exposed for quick checks from the console.
+  window.dayCount = { parseISO: parseISO, addDays: addDays, toISO: toISO };
+})();
+</script>
+</body>
+</html>
