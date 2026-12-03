@@ -24,7 +24,7 @@
   --focus: #2356c4;
   --shadow: 0 1px 0 rgba(26, 33, 48, .05), 0 18px 36px -18px rgba(26, 33, 48, .35);
   --font-body: "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-  --font-num: "Oswald", "Arial Narrow", "IBM Plex Sans KR", sans-serif;
+  --font-num: "Oswald", "Arial Narrow", "Roboto Condensed", "sans-serif-condensed", "IBM Plex Sans KR", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -550,6 +550,16 @@ button { font: inherit; cursor: pointer; }
       sel.removeAllRanges();
       sel.addRange(range);
       els.copied.textContent = "문장을 선택해 두었어요. 직접 복사해 주세요.";
+    }
+    // Inside the Android app the page is a file:// page, so copy through the app instead.
+    if (window.AndroidBridge && typeof window.AndroidBridge.copy === "function") {
+      try {
+        window.AndroidBridge.copy(plainSentence);
+        els.copied.textContent = "복사했어요.";
+      } catch (err) {
+        selectFallback();
+      }
+      return;
     }
     try {
       navigator.clipboard.writeText(plainSentence).then(function () {
