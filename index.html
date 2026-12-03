@@ -102,13 +102,18 @@ h1 {
 }
 
 /* ---------- form ---------- */
-form { display: grid; gap: 26px; min-width: 0; }
-.field { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
+form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; min-width: 0; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; border: 0; margin: 0; padding: 0; }
 .label { font-size: .875rem; font-weight: 600; letter-spacing: .01em; padding: 0; }
 .hint { margin: 0; font-size: .8125rem; color: var(--muted); }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 
+[hidden] { display: none !important; }
+
+.field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
 input[type="date"],
+input[type="text"],
 input[type="number"] {
   font: inherit;
   font-size: 1.125rem;
@@ -123,6 +128,9 @@ input[type="number"] {
   font-variant-numeric: tabular-nums;
 }
 input[type="date"] { flex: 1 1 200px; }
+.digits { flex: 1 1 200px; letter-spacing: .08em; }
+.digits::placeholder { color: var(--muted); opacity: .6; }
+.preview { margin: 0; font-size: .9375rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 input[type="number"] { width: 100%; padding-right: 44px; -moz-appearance: textfield; }
 input[type="number"]::-webkit-outer-spin-button,
 input[type="number"]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -176,6 +184,8 @@ button { font: inherit; cursor: pointer; }
   color: var(--muted);
 }
 .seg input:checked + span { background: var(--ink); color: var(--on-ink); }
+.seg-sm { padding: 3px; gap: 2px; border-radius: 8px; }
+.seg-sm span { min-width: 0; padding: 4px 12px; border-radius: 6px; font-size: .8125rem; font-weight: 600; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
@@ -317,11 +327,20 @@ button { font: inherit; cursor: pointer; }
   <div class="layout">
     <form id="form" novalidate>
       <div class="field">
-        <label class="label" for="start">기준 날짜</label>
+        <div class="field-head">
+          <label class="label" for="start" id="start-label">기준 날짜</label>
+          <div class="seg seg-sm" role="radiogroup" aria-label="날짜 입력 방식">
+            <label><input type="radio" name="entry" id="entry-cal" value="cal" checked><span>달력</span></label>
+            <label><input type="radio" name="entry" id="entry-num" value="num"><span>숫자</span></label>
+          </div>
+        </div>
         <div class="row">
           <input type="date" id="start" required>
+          <input type="text" id="start-num" class="digits" size="10" inputmode="numeric" autocomplete="off" maxlength="10" placeholder="260504" aria-describedby="num-preview num-rule" hidden>
           <button type="button" class="btn" id="today">오늘</button>
         </div>
+        <p class="preview" id="num-preview" hidden></p>
+        <p class="hint" id="num-rule" hidden>연월일 6자리로 넣으세요. 6자리는 2000년대로 계산하고, 다른 해는 8자리(19950504)로 넣으면 됩니다.</p>
       </div>
 
       <div class="field">
@@ -430,6 +449,21 @@ button { font: inherit; cursor: pointer; }
   }
   function addDays(t, n) { return t + n * DAY_MS; }
 
+  // 숫자 입력: 6자리 YYMMDD는 2000년대, 8자리 YYYYMMDD는 적힌 그대로. 점·하이픈 같은 구분자는 무시합니다.
+  function parseDigits(s) {
+    var d = String(s || "").replace(/\D/g, "");
+    if (d.length !== 6 && d.length !== 8) return { t: null, complete: false, length: d.length };
+    var y = d.length === 6 ? 2000 + parseInt(d.slice(0, 2), 10) : parseInt(d.slice(0, 4), 10);
+    var md = d.slice(-4);
+    var t = y < 1 ? null : parseISO(String(y).padStart(4, "0") + "-" + md.slice(0, 2) + "-" + md.slice(2));
+    return { t: t, complete: true, length: d.length };
+  }
+  function toDigits(t) {
+    var p = parts(t);
+    var md = pad(p.m) + pad(p.d);
+    return (p.y >= 2000 && p.y <= 2099) ? pad(p.y - 2000) + md : String(p.y).padStart(4, "0") + md;
+  }
+
   function longDate(p) { return p.y + "년 " + p.m + "월 " + p.d + "일 " + WEEKDAYS[p.w] + "요일"; }
   function shortDate(p) { return p.y + ". " + p.m + ". " + p.d + " (" + WEEKDAYS[p.w] + ")"; }
   function holidayOf(p) { return p.y >= 2013 ? HOLIDAYS[p.m + "-" + p.d] || "" : ""; }
@@ -443,8 +477,11 @@ button { font: inherit; cursor: pointer; }
     after: $("dir-after"), error: $("error"), result: $("result"), page: $("page"),
     ym: $("ym"), tag: $("tag"), day: $("day"), wd: $("wd"), holiday: $("holiday"),
     calc: $("calc"), sentence: $("sentence"), dday: $("dday"), gap: $("gap"),
-    copy: $("copy"), copied: $("copied"), chips: $("chips")
+    copy: $("copy"), copied: $("copied"), chips: $("chips"),
+    startNum: $("start-num"), startLabel: $("start-label"), entryCal: $("entry-cal"),
+    entryNum: $("entry-num"), numPreview: $("num-preview"), numRule: $("num-rule")
   };
+  var ENTRY_KEY = "daycount.entry";
   var lastISO = "";
   var plainSentence = "";
 
@@ -452,6 +489,50 @@ button { font: inherit; cursor: pointer; }
     els.error.textContent = msg;
     els.error.hidden = false;
     els.result.classList.add("is-stale");
+  }
+  // While the digits are still being typed: dim the result without an error.
+  function pending() {
+    els.error.hidden = true;
+    els.result.classList.add("is-stale");
+  }
+
+  function setEntry(mode) {
+    var isNum = mode === "num";
+    els.entryNum.checked = isNum;
+    els.entryCal.checked = !isNum;
+    if (isNum) {
+      var t = parseISO(els.start.value);
+      if (t !== null) els.startNum.value = toDigits(t);
+    }
+    els.start.hidden = isNum;
+    els.startNum.hidden = !isNum;
+    els.numRule.hidden = !isNum;
+    els.numPreview.hidden = true;
+    els.startLabel.htmlFor = isNum ? "start-num" : "start";
+    try { localStorage.setItem(ENTRY_KEY, mode); } catch (err) { /* storage unavailable */ }
+  }
+
+  function readStart() {
+    if (!els.entryNum.checked) {
+      var t = parseISO(els.start.value);
+      if (t === null) fail("기준 날짜를 골라 주세요.");
+      return t;
+    }
+    var r = parseDigits(els.startNum.value);
+    els.numPreview.hidden = true;
+    if (!r.complete) {
+      if (r.length > 8) fail("숫자는 6자리나 8자리까지만 넣어 주세요.");
+      else pending();
+      return null;
+    }
+    if (r.t === null) {
+      fail("없는 날짜예요. 연월일 순서로 넣어 주세요. 예: 260504");
+      return null;
+    }
+    els.start.value = toISO(r.t);
+    els.numPreview.textContent = longDate(parts(r.t));
+    els.numPreview.hidden = false;
+    return r.t;
   }
 
   function syncChips() {
@@ -465,8 +546,8 @@ button { font: inherit; cursor: pointer; }
     syncChips();
     els.copied.textContent = "";
 
-    var startT = parseISO(els.start.value);
-    if (startT === null) return fail("기준 날짜를 골라 주세요.");
+    var startT = readStart();
+    if (startT === null) return;
 
     var raw = els.days.value.trim();
     if (!/^\d+$/.test(raw)) return fail("며칠인지 0 이상의 정수로 입력해 주세요.");
@@ -533,7 +614,18 @@ button { font: inherit; cursor: pointer; }
   els.form.addEventListener("submit", function (e) { e.preventDefault(); compute(); });
   els.form.addEventListener("input", compute);
   els.form.addEventListener("change", compute);
-  $("today").addEventListener("click", function () { els.start.value = toISO(today()); compute(); });
+  $("today").addEventListener("click", function () {
+    els.start.value = toISO(today());
+    els.startNum.value = toDigits(today());
+    compute();
+  });
+  // Runs before the form's own change listener, so compute() sees the new mode.
+  [els.entryCal, els.entryNum].forEach(function (radio) {
+    radio.addEventListener("change", function () {
+      setEntry(radio.value);
+      (radio.value === "num" ? els.startNum : els.start).focus();
+    });
+  });
   els.chips.addEventListener("click", function (e) {
     var chip = e.target.closest(".chip");
     if (!chip) return;
@@ -571,6 +663,9 @@ button { font: inherit; cursor: pointer; }
   });
 
   els.start.value = toISO(today());
+  var savedEntry = "cal";
+  try { savedEntry = localStorage.getItem(ENTRY_KEY) || "cal"; } catch (err) { /* storage unavailable */ }
+  setEntry(savedEntry);
   compute();
 
   // Exposed for quick checks from the console.
