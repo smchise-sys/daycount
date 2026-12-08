@@ -237,8 +237,13 @@ const MEL={
  end:[[0,72,.25],[.25,76,.25],[.5,79,.25],[.75,84,2.5]]};
 const play=(t,mel)=>mel.forEach(([o,m,d])=>lead(t+o*B,m,d*B));
 function sfx(kind,m){if(!ctx)return;const t=ctx.currentTime+.005;
-  if(kind==='ok'){osc('sine',mtof(m),t,.35,.35);osc('sine',mtof(m+19),t,.25,.12)}
-  else if(kind==='bad'){osc('square',150,t,.25,.12,master,70)}
+  const pop=v=>{nz(t,.022,.4*v,'highpass',4500);osc('triangle',480,t,.07,.32*v,master,1500)};
+  const bell=(t,m,v)=>{const f=mtof(m);osc('sine',f,t,.42,.24*v);osc('sine',f*2,t,.16,.08*v);osc('square',f,t,.045,.05*v)};
+  if(kind==='ok'){pop(1);
+    const lift=[0,2,4,5,7,9][Math.min(G?G.combo:0,5)],seq={perfect:[77,81,84,89],great:[77,81,84],good:[77,84]}[m]||[77,84];
+    seq.forEach((n,i)=>bell(t+.035+i*.048,n+lift,i===seq.length-1?1.15:.85));
+    if(m==='perfect')nz(t+.12,.35,.07,'highpass',9000)}
+  else if(kind==='bad'){pop(.6);osc('triangle',440,t+.03,.24,.22,master,200);osc('sine',660,t+.03,.12,.06,master,300)}
   else if(kind==='voice'){[0,4,7,12,16].forEach((d,i)=>osc('triangle',mtof(84+d),t+i*.05,.25,.16))}}
 
 /* ---------- game state ---------- */
@@ -296,7 +301,7 @@ function tap(P,btn){
   btn.classList.add('hit');setTimeout(()=>btn.classList.remove('hit'),120);
   if(v!==P.ans){btn.classList.add('bad');sfx('bad');resolve(P,'wrong');return}
   const j=d<=.1?'perfect':d<=.22?'great':'good';
-  btn.classList.add('good');sfx('ok',j==='perfect'?84:j==='great'?79:76);resolve(P,j);
+  btn.classList.add('good');sfx('ok',j);resolve(P,j);
 }
 function resolve(P,r){
   P.done=true;P.result=r;P.el.classList.add('done');
