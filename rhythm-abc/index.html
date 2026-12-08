@@ -52,6 +52,16 @@ body{background:var(--stage) radial-gradient(circle at 50% 30%,#3d1f84,#170a36 7
 @keyframes land{0%{transform:scale(1.5)}60%{transform:scale(.9)}100%{transform:none}}
 .ring{position:absolute;inset:-6px;border-radius:20px;border:5px solid var(--hi);opacity:0;pointer-events:none}
 .cnt{position:absolute;top:-58px;left:50%;translate:-50% 0;font:800 42px/1 "Baloo 2";color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke;white-space:nowrap}
+.howto{background:#fff;border-radius:24px;padding:12px 24px;font-size:clamp(22px,6.4vw,28px);line-height:1.25;text-align:center;box-shadow:0 6px 0 #0003;position:relative}
+.howto b{color:#e5384f;font-weight:400}
+.howto::before{content:"";position:absolute;left:50%;top:-12px;translate:-50% 0;border:12px solid transparent;border-top:0;border-bottom-color:#fff}
+.demo{position:relative;pointer-events:none}.hand{position:absolute;width:44px;right:-18px;bottom:-26px;transition:transform .08s}
+.demo.hit .hand{transform:translate(-6px,-10px) rotate(-8deg)}
+.count{position:absolute;font:800 clamp(110px,34vw,150px)/1 "Baloo 2";color:#fff;-webkit-text-stroke:4px var(--ink);paint-order:stroke;text-shadow:0 8px 0 var(--ink);opacity:0;pointer-events:none}
+.count.st{font-size:clamp(64px,19vw,84px);color:var(--hi)}
+.count.go{animation:cnt .5s cubic-bezier(.3,1.6,.5,1) forwards}
+@keyframes cnt{0%{opacity:0;transform:scale(2.2)}40%{opacity:1;transform:scale(.95)}100%{opacity:1;transform:scale(1)}}
+.intro .tiles{display:none}
 .beats{display:flex;gap:12px;align-items:center}
 .beats i{width:14px;height:14px;border-radius:50%;background:#ffffff66;transition:transform .08s}
 .beats i.b{background:#fff;transform:scale(1.4)}.beats i.t{background:var(--hi);box-shadow:0 0 0 3px #fff8}
@@ -327,21 +337,22 @@ const tick={id:0};
 function latency(){return (ctx.outputLatency||ctx.baseLatency||0)}
 const heard=()=>ctx.currentTime-latency()-G.off;
 const vis=()=>ctx.currentTime-latency();
-const pStart=p=>G.t0+BAR*(1+4*p);
+const IN=2,pStart=p=>G.t0+BAR*(IN+4*p);
 
 function scheduler(){
   while(G&&G.nb<G.total&&G.t0+G.nb*B<ctx.currentTime+.15){beat(G.nb,G.t0+G.nb*B);G.nb++}
 }
 function beat(gb,t){
-  const bar=Math.floor(gb/4),bi=gb%4,outro=bar>4*N;
+  const bar=Math.floor(gb/4),bi=gb%4,outro=bar>=IN+4*N;
   if(outro){if(bi===0){kick(t);crash(t);pad(t,[60,64,67,72]);bassN(t,36,BAR);play(t,MEL.end)}return}
-  const bp=bar===0?0:(bar-1)%4,p=bar===0?-1:Math.floor((bar-1)/4),ch=CH[bp];
+  const intro=bar<IN,bp=intro?(bar===0?0:3):(bar-IN)%4,p=intro?-1:Math.floor((bar-IN)/4),ch=CH[bp];
   kick(t);if(bi===2)kick(t);if(bi===2&&bp===0)kick(t+B/2);
   if(bi%2===1)snare(t);
   hat(t,.035);hat(t+B/2,.07);
   bassN(t,ch.r+BASSPAT[bi*2],B*.45);bassN(t+B/2,ch.r+BASSPAT[bi*2+1],B*.45);
   if(bi===0){pad(t,ch.p);if(bp===0)whoosh(t)}
-  if(bar===0){if(bi===0)play(t,MEL.a);return}
+  if(bar===0){if(bi===0)play(t,MEL.a);blip(t+B/2,88);return}
+  if(bar===1){if(bi<3)blip(t,79);else{blip(t,91);blip(t+B/4,91);snare(t+B/2,.3);snare(t+B*.75,.4)}return}
   if(bp===0&&bi===0)play(t,p%2?MEL.b:MEL.a);
   if(bp===1){if(bi===0)play(t,MEL.call);else blip(t,82+bi*2)}
   if(bp===2&&bi===0)crash(t);
@@ -358,7 +369,13 @@ function cardHTML(P,i){
   const sp=P.type==='word'?P.tiles.map((c,j)=>c===null?`<u>${P.ans}</u>`:c).join(''):`${P.a}+${P.b}=<u>${P.ans}</u>`;
   return `<section class="card" data-i="${i}" style="--b0:${P.bg[0]};--b1:${P.bg[1]}"><div></div><div class="stagebox">${stage}<div class="judge"></div></div><div class="tiles">${tiles}</div><div class="beats"><i></i><i></i><i></i><i></i></div><div class="choices">${ch}</div><div></div><div class="reveal"><p>정답은</p><div class="big">${P.ans}</div><div class="sp">${sp}</div></div></section>`;
 }
-function introCard(){return `<section class="card on" style="--b0:#ffd166;--b1:#ff9f43"><div></div><div class="stagebox"><div class="crit">${critter('bear')}</div><div class="judge go" style="animation-duration:2.2s">Ready?</div></div><div class="tiles"><div class="tile">A</div><div class="tile">B</div><div class="tile">C</div></div><div class="beats"><i></i><i></i><i></i><i></i></div><div class="choices"></div><div></div></section>`}
+const HAND=`<svg class="hand" viewBox="0 0 40 48"><path d="M15 5a4 4 0 0 1 8 0v17l2-1a4 4 0 0 1 5 2l1-.5a4 4 0 0 1 6 3V37c0 6-5 10-11 10h-5c-5 0-8-2-11-6L3 32a4 4 0 0 1 6-5l6 5z" fill="#fff" stroke="#2b2233" stroke-width="3" stroke-linejoin="round"/></svg>`;
+function introCard(){return `<section class="card on open intro" style="--b0:#ffd166;--b1:#ff9f43"><div></div><div class="stagebox"><div class="crit">${critter('bear')}</div><div class="count"></div></div><div class="howto">타이밍에 맞춰<br><b>정답을 터치</b>하자!</div><div class="beats"><i></i><i></i><i></i><i></i></div><div class="choices"><button class="ch demo" tabindex="-1" aria-hidden="true">E${HAND}</button></div><div></div></section>`}
+function introTick(on,bar,bi,fr){
+  const d=on.querySelector('.demo'),c=on.querySelector('.count'),txt=bar===1?['3','2','1','START!'][bi]:'';
+  if(d)d.classList.toggle('hit',bar===0&&fr<.22);
+  if(c&&c.dataset.t!==txt){c.dataset.t=txt;c.textContent=txt;c.classList.toggle('st',txt==='START!');c.classList.remove('go');void c.offsetWidth;if(txt)c.classList.add('go')}
+}
 
 function showCard(i){
   const feed=$('#feed'),old=feed.querySelector('.card.on');
@@ -419,18 +436,19 @@ function loop(){
   if(!G)return;tick.id=requestAnimationFrame(loop);
   const vt=vis(),rel=vt-G.t0;if(rel<0)return;
   const gb=rel/B,bar=Math.floor(gb/4),fr=gb%1,bi=Math.floor(gb)%4;
-  if(bar>4*N+1){finish();return}
-  const p=bar===0?-1:Math.min(Math.floor((bar-1)/4),N-1),bp=bar===0?0:(bar-1)%4,on=$('#feed .card.on');
-  if(p>=0&&bar<=4*N&&G.cur!==p)showCard(p);
+  if(bar>IN+4*N){finish();return}
+  const p=bar<IN?-1:Math.min(Math.floor((bar-IN)/4),N-1),bp=bar<IN?0:(bar-IN)%4,on=$('#feed .card.on');
+  if(bar<IN&&on)introTick(on,bar,bi,fr);
+  if(p>=0&&bar<IN+4*N&&G.cur!==p)showCard(p);
   if(on){const s=Math.exp(-fr*6),c=on.querySelector('.crit');
     const P=p>=0?G.ps[p]:null,jump=P&&bp===3&&P.done&&P.result!=='miss'&&P.result!=='wrong'?Math.sin(Math.min((gb%4)/1,1)*Math.PI)*-26:0;
     if(c)c.style.transform=`translateY(${jump-6*s}px) scale(${1+.05*s},${1-.07*s})`;
     const svg=c&&c.querySelector('svg[data-k]');
     if(svg){const e8=Math.min(7,Math.floor((gb%4)*2)),key=bar*8+e8;
       if(svg._key!==key){svg._key=key;const k=svg.dataset.k;
-        setPose(svg,bar===0||bp===0?SIG[k][e8]:bp<3?idlePose(e8,bp):(P&&P.result!=='miss'&&P.result!=='wrong'?HAPPY[e8]:OOPS[e8]))}}
-    on.querySelectorAll('.beats i').forEach((d,k)=>{d.classList.toggle('b',k===bi&&fr<.35);d.classList.toggle('t',bp===2&&k===0&&bar>0)})}
-  if(p<0||bar>4*N)return;
+        setPose(svg,bar<IN||bp===0?SIG[k][e8]:bp<3?idlePose(e8,bp):(P&&P.result!=='miss'&&P.result!=='wrong'?HAPPY[e8]:OOPS[e8]))}}
+    on.querySelectorAll('.beats i').forEach((d,k)=>{d.classList.toggle('b',k===bi&&fr<.35);d.classList.toggle('t',bp===2&&k===0&&bar>=IN)})}
+  if(p<0||bar>=IN+4*N)return;
   const P=G.ps[p];P.i=p;
   P.voiceOpen=vt>=pStart(p)+.3&&vt<pStart(p)+3*BAR;
   if(bp>=1&&!P.open){P.open=true;P.el.classList.add('open')}
@@ -460,7 +478,7 @@ function setupVoice(){
 function startGame(){
   initAudio();if(ctx.state!=='running')ctx.resume();
   try{speechSynthesis.getVoices()}catch(e){}
-  G={ps:makeStage(),score:0,combo:0,best:0,cur:-1,nb:0,total:4*(1+4*N+1),cnt:{perfect:0,great:0,good:0,wrong:0,miss:0,voice:0},
+  G={ps:makeStage(),score:0,combo:0,best:0,cur:-1,nb:0,total:4*(IN+4*N+1),cnt:{perfect:0,great:0,good:0,wrong:0,miss:0,voice:0},
      off:store.get('off',0)/1000,voice:$('#vo').checked,t0:ctx.currentTime+.35};
   G.ps.forEach((P,i)=>P.i=i);
   $('#feed').innerHTML=introCard();$('#start').hidden=true;$('#end').hidden=true;$('#hud').hidden=false;
