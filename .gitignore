@@ -1,3 +1,4 @@
 android/build/
+hwp2txt/android/build/
 *.keystore
 *.idsig

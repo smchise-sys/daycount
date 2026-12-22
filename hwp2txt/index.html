@@ -10,19 +10,43 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
 <style>
 :root {
-  color-scheme: light dark;
-  --bg: light-dark(#eceef2, #11141a);
-  --paper: light-dark(#ffffff, #1a1f28);
-  --field: light-dark(#f5f6f9, #212732);
-  --ink: light-dark(#1a2130, #e6e9ef);
-  --muted: light-dark(#5d6677, #9aa2b2);
-  --line: light-dark(#d6dae2, #2d333f);
-  --on-ink: light-dark(#ffffff, #11141a);
-  --red: light-dark(#c22a23, #ff6b63);
-  --blue: light-dark(#2356c4, #7ba1ff);
+  color-scheme: light;
+  --bg: #eceef2;
+  --paper: #ffffff;
+  --field: #f5f6f9;
+  --ink: #1a2130;
+  --muted: #5d6677;
+  --line: #d6dae2;
+  --on-ink: #ffffff;
+  --red: #c22a23;
+  --blue: #2356c4;
 }
-:root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #11141a;
+    --paper: #1a1f28;
+    --field: #212732;
+    --ink: #e6e9ef;
+    --muted: #9aa2b2;
+    --line: #2d333f;
+    --on-ink: #11141a;
+    --red: #ff6b63;
+    --blue: #7ba1ff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #11141a;
+  --paper: #1a1f28;
+  --field: #212732;
+  --ink: #e6e9ef;
+  --muted: #9aa2b2;
+  --line: #2d333f;
+  --on-ink: #11141a;
+  --red: #ff6b63;
+  --blue: #7ba1ff;
+}
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
 body {
@@ -46,6 +70,7 @@ h1 { margin: 0 0 4px; font-size: clamp(1.6rem, 1.25rem + 1.5vw, 2.25rem); line-h
 .drop:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .drop strong { font-size: 1.125rem; }
 .hint { color: var(--muted); font-size: .875rem; }
+@media (hover: none) { .mouse { display: none; } }
 
 fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
 legend { padding: 0 0 6px; font-weight: 600; font-size: .875rem; }
@@ -93,7 +118,7 @@ textarea {
     <div class="side">
       <div class="drop" id="drop">
         <strong>파일 고르기</strong>
-        <span class="hint">여러 개를 한 번에 골라도 되고,<br>여기로 끌어다 놓아도 됩니다.</span>
+        <span class="hint">여러 개를 한 번에 골라도 됩니다.<span class="mouse"><br>여기로 끌어다 놓아도 됩니다.</span></span>
         <input type="file" id="file" multiple aria-label="HWP 또는 HWPX 파일 고르기">
       </div>
 
@@ -615,7 +640,8 @@ const hwpToText = (() => {
   const items = [];   // {name, bytes, text, error}
   let current = null, downloads = null;
   /* claude.ai 안에서는 전용 저장 기능을, 그 밖에서는 일반 다운로드를 쓴다 */
-  const hosted = !!window.claude?.use;
+  const hosted = !!window.claude?.use, app = window.AndroidBridge;
+  window.appSaved = ok => say(ok ? '저장했습니다.' : '저장하지 않았습니다.');
   if (hosted) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
 
   const convert = it => {
@@ -671,6 +697,12 @@ const hwpToText = (() => {
   }
 
   async function save(filename, blob) {
+    if (app) {   // 안드로이드 앱: 저장 위치를 고르는 화면을 띄우고, 끝나면 appSaved가 불린다
+      const r = new FileReader();
+      r.onload = () => app.save(filename, blob.type.split(';')[0], r.result.slice(r.result.indexOf(',') + 1));
+      r.readAsDataURL(blob);
+      return;
+    }
     if (hosted) {
       if (!downloads) return say('여기서는 저장할 수 없습니다. 복사를 써 주세요.');
       try { await downloads.save({ filename, data: blob }); say('저장했습니다.'); } catch { say('저장하지 않았습니다.'); }
@@ -717,6 +749,7 @@ const hwpToText = (() => {
     })));
   };
   $('copy').onclick = async () => {
+    if (app) { app.copy(current.text); return say('복사했습니다.'); }
     try { await navigator.clipboard.writeText(current.text); say('복사했습니다.'); }
     catch { $('out').focus(); $('out').select(); say(document.execCommand('copy') ? '복사했습니다.' : '글을 선택해 두었습니다. 직접 복사해 주세요.'); }
   };

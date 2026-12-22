@@ -47,5 +47,8 @@ JDK와 Android SDK의 `build-tools/34.0.0`, `platforms/android-34`가 필요합�
 - 표는 칸을 탭으로 나누거나 칸마다 줄을 바꿈
 - 배포용(읽기 전용) 문서도 변환
 
+안드로이드에서는 `dist/hwp2txt.apk`를 받아 설치하면 됩니다 (Android 7.0 이상). TXT를 저장할 때 저장할 폴더를 고르는 화면이 나옵니다.
+다시 빌드하는 방법은 위의 날짜 계산기와 같고, 명령만 `./hwp2txt/android/build.sh`입니다. 서명 키는 `hwp2txt/android/hwp2txt.keystore`입니다.
+
 암호가 걸린 문서, DRM으로 잠긴 파일, 한글 97 이전 형식(HWP 3.0)은 바꿀 수 없습니다. 그림 속 글자는 읽지 않습니다.
 글상자로 짠 문서는 화면에 보이는 순서가 아니라 파일에 저장된 순서대로 나옵니다.
