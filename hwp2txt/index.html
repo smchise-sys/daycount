@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HWP 텍스트 변환기</title>
+<meta name="claude:search" content="한글 문서(HWP, HWPX)를 TXT 파일로 바꾸는 변환기입니다. 파일을 여러 개 끌어다 놓으면 본문, 표, 각주를 텍스트로 뽑아 미리 보여 주고, 복사하거나 저장할 수 있습니다. HWP to TXT converter.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#eceef2, #11141a);
+  --paper: light-dark(#ffffff, #1a1f28);
+  --field: light-dark(#f5f6f9, #212732);
+  --ink: light-dark(#1a2130, #e6e9ef);
+  --muted: light-dark(#5d6677, #9aa2b2);
+  --line: light-dark(#d6dae2, #2d333f);
+  --on-ink: light-dark(#ffffff, #11141a);
+  --red: light-dark(#c22a23, #ff6b63);
+  --blue: light-dark(#2356c4, #7ba1ff);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+* { box-sizing: border-box; min-width: 0; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 "IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.wrap { max-width: 1120px; margin: 0 auto; padding: 36px 16px 48px; }
+h1 { margin: 0 0 4px; font-size: clamp(1.6rem, 1.25rem + 1.5vw, 2.25rem); line-height: 1.2; letter-spacing: -.02em; }
+.lede { margin: 0 0 24px; color: var(--muted); }
+.layout { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 780px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.side { display: grid; gap: 20px; }
+
+.drop {
+  position: relative; display: grid; place-content: center; justify-items: center; gap: 4px; text-align: center;
+  min-height: 176px; padding: 20px; border: 2px dashed var(--muted); border-radius: 14px; background: var(--paper);
+}
+.drop.over { border-color: var(--blue); border-style: solid; }
+.drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.drop:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.drop strong { font-size: 1.125rem; }
+.hint { color: var(--muted); font-size: .875rem; }
+
+fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+legend { padding: 0 0 6px; font-weight: 600; font-size: .875rem; }
+.check { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); flex: none; }
+.seg { display: flex; gap: 4px; padding: 4px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; }
+.seg label { position: relative; flex: 1; }
+.seg input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.seg span { display: grid; place-items: center; min-height: 44px; border-radius: 7px; font-weight: 600; font-size: .9375rem; color: var(--muted); }
+.seg input:checked + span { background: var(--ink); color: var(--on-ink); }
+.seg input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 340px; overflow-y: auto; }
+li { display: flex; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+li.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+li button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; border-radius: 9px; }
+li .pick { flex: 1; text-align: left; padding: 9px 4px 9px 14px; }
+li .pick b { display: block; font-weight: 600; font-size: .9375rem; line-height: 1.35; }
+li .bad { color: var(--red); }
+li .del { flex: none; width: 44px; color: var(--muted); font-size: 1.25rem; }
+button:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+.sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.bar div { flex: 1 1 200px; }
+.bar h2 { margin: 0; font-size: 1rem; line-height: 1.35; }
+@media (max-width: 780px) { .bar div { flex-basis: 100%; } .bar .btn { flex: 1; } }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.btn:hover { border-color: var(--muted); }
+.btn.main { background: var(--ink); border-color: var(--ink); color: var(--on-ink); }
+.btn:disabled { opacity: .4; cursor: default; }
+textarea {
+  display: block; width: 100%; height: max(420px, calc(100vh - 270px)); border: 0; padding: 18px; resize: vertical;
+  background: var(--paper); color: var(--ink); font: inherit; line-height: 1.7; tab-size: 4;
+}
+.err { margin: 0; padding: 18px; color: var(--red); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HWP 텍스트 변환기</h1>
+  <p class="lede">한글 문서(.hwp, .hwpx)를 텍스트 파일로 바꿉니다. 파일은 서버로 보내지 않고 이 기기 안에서만 처리합니다.</p>
+
+  <div class="layout">
+    <div class="side">
+      <div class="drop" id="drop">
+        <strong>파일 고르기</strong>
+        <span class="hint">여러 개를 한 번에 골라도 되고,<br>여기로 끌어다 놓아도 됩니다.</span>
+        <input type="file" id="file" multiple aria-label="HWP 또는 HWPX 파일 고르기">
+      </div>
+
+      <ul id="list" aria-label="변환한 파일" hidden></ul>
+      <button type="button" class="btn" id="zip" hidden>모두 저장 (ZIP)</button>
+
+      <fieldset>
+        <legend>표를 바꾸는 방식</legend>
+        <div class="seg">
+          <label><input type="radio" name="table" id="t-tab" value="tab" checked><span>칸을 탭으로</span></label>
+          <label><input type="radio" name="table" id="t-line" value="line"><span>칸마다 줄바꿈</span></label>
+        </div>
+        <label class="check"><input type="checkbox" id="hf"><span>머리말과 꼬리말도 넣기</span></label>
+      </fieldset>
+    </div>
+
+    <section class="sheet" aria-label="변환 결과">
+      <div class="bar">
+        <div><h2 id="name">변환 결과</h2><span class="hint" id="info" role="status">파일을 고르면 여기에 텍스트가 나옵니다.</span></div>
+        <button type="button" class="btn" id="copy" disabled>복사</button>
+        <button type="button" class="btn main" id="save" disabled>TXT 저장</button>
+      </div>
+      <p class="err" id="err" role="alert" hidden></p>
+      <textarea id="out" readonly spellcheck="false" aria-label="변환된 텍스트"></textarea>
+    </section>
+  </div>
+</div>
+
+<script id="core">
+/* 변환 엔진: hwpToText(Uint8Array, {table: 'tab'|'line', headers: bool}) → string. 화면 코드와 독립적이다. */
+const hwpToText = (() => {
+  const fail = m => { throw Object.assign(new Error(m), { known: true }); };
+  const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const utf16 = b => {
+    let s = '';
+    for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(b[i] | b[i + 1] << 8);
+    return s;
+  };
+
+  /* ---------- raw DEFLATE (HWP 스트림은 끝에 여분 바이트가 있을 수 있어 직접 푼다) ---------- */
+  const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+  const LEXT = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+  const DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+  const DEXT = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+  const ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+  function huff(lens) {
+    const count = new Uint16Array(16), offs = new Uint16Array(16), symbol = new Uint16Array(lens.length);
+    for (const l of lens) count[l]++;
+    count[0] = 0;
+    for (let i = 1; i < 16; i++) offs[i] = offs[i - 1] + count[i - 1];
+    lens.forEach((l, i) => { if (l) symbol[offs[l]++] = i; });
+    return { count, symbol };
+  }
+  const FIXED_L = huff(Array.from({ length: 288 }, (_, i) => i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8));
+  const FIXED_D = huff(Array(30).fill(5));
+  function inflate(src) {
+    let out = new Uint8Array(Math.max(1024, src.length * 4)), n = 0, p = 0, hold = 0, have = 0;
+    const room = k => {
+      if (n + k <= out.length) return;
+      if (n + k > 5e8) fail('문서가 너무 커서 풀 수 없습니다.');
+      const bigger = new Uint8Array(Math.max(out.length * 2, n + k)); bigger.set(out); out = bigger;
+    };
+    const bits = k => {
+      while (have < k) {
+        if (p >= src.length) fail('파일이 손상되었거나 중간에 잘렸습니다.');
+        hold |= src[p++] << have; have += 8;
+      }
+      const v = hold & ((1 << k) - 1);
+      hold >>>= k; have -= k;
+      return v;
+    };
+    const decode = h => {
+      let code = 0, first = 0, index = 0;
+      for (let len = 1; len < 16; len++) {
+        code |= bits(1);
+        const c = h.count[len];
+        if (code - c < first) return h.symbol[index + code - first];
+        index += c; first = (first + c) << 1; code <<= 1;
+      }
+      fail('압축 데이터가 손상되었습니다.');
+    };
+    for (let last = 0; !last;) {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        hold = have = 0;
+        const len = src[p] | src[p + 1] << 8;
+        p += 4;
+        if (!(p + len <= src.length)) fail('파일이 손상되었거나 중간에 잘렸습니다.');
+        room(len); out.set(src.subarray(p, p + len), n); n += len; p += len;
+        continue;
+      }
+      if (type === 3) fail('압축 데이터가 손상되었습니다.');
+      let L = FIXED_L, D = FIXED_D;
+      if (type === 2) {
+        const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4, cl = Array(19).fill(0), lens = [];
+        for (let i = 0; i < nc; i++) cl[ORDER[i]] = bits(3);
+        const H = huff(cl);
+        while (lens.length < nl + nd) {
+          const s = decode(H);
+          if (s < 16) { lens.push(s); continue; }
+          const v = s === 16 ? lens[lens.length - 1] || 0 : 0;
+          for (let r = s === 16 ? 3 + bits(2) : s === 17 ? 3 + bits(3) : 11 + bits(7); r--;) lens.push(v);
+        }
+        L = huff(lens.slice(0, nl)); D = huff(lens.slice(nl, nl + nd));
+      }
+      for (;;) {
+        const s = decode(L);
+        if (s < 256) { room(1); out[n++] = s; continue; }
+        if (s === 256) break;
+        const len = LBASE[s - 257] + bits(LEXT[s - 257]), d = decode(D), dist = DBASE[d] + bits(DEXT[d]);
+        if (!(dist <= n)) fail('압축 데이터가 손상되었습니다.');
+        room(len);
+        for (let i = 0; i < len; i++, n++) out[n] = out[n - dist];
+      }
+    }
+    return out.subarray(0, n);
+  }
+
+  /* ---------- AES-128 ECB 복호화 (배포용 문서) ---------- */
+  const SBOX = new Uint8Array(256), INV = new Uint8Array(256);
+  const xt = a => (a << 1 ^ (a & 128 ? 0x11b : 0)) & 255;
+  const mul = (a, b) => { let r = 0; for (; b; b >>= 1, a = xt(a)) if (b & 1) r ^= a; return r; };
+  for (let p = 1, q = 1, first = true; first || p !== 1; first = false) {
+    p ^= xt(p);
+    q ^= q << 1; q ^= q << 2; q ^= q << 4; q &= 255; if (q & 128) q ^= 9;
+    const r = k => q << k | q >> (8 - k);
+    SBOX[p] = (q ^ r(1) ^ r(2) ^ r(3) ^ r(4) ^ 0x63) & 255;
+  }
+  SBOX[0] = 0x63;
+  SBOX.forEach((v, i) => { INV[v] = i; });
+  function aesDecrypt(key, src) {
+    const w = new Uint8Array(176); w.set(key);
+    for (let i = 16, rc = 1; i < 176; i += 4) {
+      let t = w.slice(i - 4, i);
+      if (i % 16 === 0) { t = [SBOX[t[1]] ^ rc, SBOX[t[2]], SBOX[t[3]], SBOX[t[0]]]; rc = xt(rc); }
+      for (let j = 0; j < 4; j++) w[i + j] = w[i + j - 16] ^ t[j];
+    }
+    const M = [14, 11, 13, 9].map(k => Uint8Array.from({ length: 256 }, (_, a) => mul(a, k)));
+    const out = new Uint8Array(src.length & ~15), s = new Uint8Array(16), t = new Uint8Array(16);
+    for (let o = 0; o < out.length; o += 16) {
+      for (let i = 0; i < 16; i++) s[i] = src[o + i] ^ w[160 + i];
+      for (let r = 9; r >= 0; r--) {
+        for (let c = 0; c < 4; c++) for (let y = 0; y < 4; y++) t[((c + y) % 4) * 4 + y] = s[c * 4 + y];
+        for (let i = 0; i < 16; i++) s[i] = INV[t[i]] ^ w[r * 16 + i];
+        if (r) for (let c = 0; c < 16; c += 4) {
+          const a = s.slice(c, c + 4);
+          for (let y = 0; y < 4; y++) s[c + y] = M[0][a[y]] ^ M[1][a[(y + 1) % 4]] ^ M[2][a[(y + 2) % 4]] ^ M[3][a[(y + 3) % 4]];
+        }
+      }
+      out.set(s, o);
+    }
+    return out;
+  }
+  /* 첫 레코드(256바이트)에 섞여 있는 키를 꺼내 나머지를 푼다 */
+  function openDistributed(b) {
+    const v = view(b);
+    if ((v.getUint32(0, true) & 1023) !== 28) fail('배포용 문서의 형식을 알아볼 수 없습니다.');
+    const d = b.slice(4, 260), start = v.getUint32(4, true);
+    let seed = start, key = 0, n = 0;
+    const rand = () => { seed = (Math.imul(seed, 214013) + 2531011) >>> 0; return seed >>> 16 & 0x7fff; };
+    for (let i = 0; i < 256; i++) {
+      if (!n) { key = rand() & 255; n = (rand() & 15) + 1; }
+      if (i >= 4) d[i] ^= key;
+      n--;
+    }
+    const o = 4 + (start & 15);
+    return aesDecrypt(d.slice(o, o + 16), b.subarray(260));
+  }
+
+  /* ---------- OLE 복합 문서 → Map(경로 → 바이트) ---------- */
+  function readOle(b) {
+    const v = view(b), u32 = o => o + 4 <= b.length ? v.getUint32(o, true) : 0xffffffff;
+    const size = 1 << v.getUint16(30, true), mini = 1 << v.getUint16(32, true), cutoff = u32(56);
+    if (size !== 512 && size !== 4096) fail('파일이 손상되었습니다.');
+    const at = s => (s + 1) * size, fats = [];
+    for (let i = 0; i < 109; i++) fats.push(u32(76 + i * 4));
+    for (let s = u32(68), g = 0; s < 0xfffffff0 && g < 1e5; g++) {
+      for (let i = 0; i < size / 4 - 1; i++) fats.push(u32(at(s) + i * 4));
+      s = u32(at(s) + size - 4);
+    }
+    const fat = [];
+    for (const s of fats) if (s < 0xfffffff0 && at(s) < b.length) for (let i = 0; i < size / 4; i++) fat.push(u32(at(s) + i * 4));
+    const chain = (s, table, unit, src, base) => {
+      const parts = [], seen = new Set();
+      for (; s < 0xfffffff0 && !seen.has(s); s = table[s] ?? 0xffffffff) {
+        seen.add(s); parts.push(src.subarray(base + s * unit, base + (s + 1) * unit));
+      }
+      const out = new Uint8Array(parts.reduce((a, x) => a + x.length, 0));
+      let o = 0;
+      for (const x of parts) { out.set(x, o); o += x.length; }
+      return out;
+    };
+    const big = s => chain(s, fat, size, b, size);
+    const dir = big(u32(48)), dv = view(dir), mf = big(u32(60)), mfat = [];
+    for (let i = 0; i + 4 <= mf.length; i += 4) mfat.push(view(mf).getUint32(i, true));
+    if (dir.length < 128) fail('파일이 손상되었습니다.');
+    const ministream = big(dv.getUint32(116, true)), files = new Map(), seen = new Set();
+    const stack = [[dv.getUint32(76, true), '']];
+    while (stack.length) {
+      const [id, path] = stack.pop(), o = id * 128;
+      if (id > 0xfffffff0 || o + 128 > dir.length || seen.has(id)) continue;
+      seen.add(id);
+      const name = path + utf16(dir.subarray(o, o + Math.max(0, dv.getUint16(o + 64, true) - 2)));
+      stack.push([dv.getUint32(o + 68, true), path], [dv.getUint32(o + 72, true), path]);
+      if (dir[o + 66] === 1) stack.push([dv.getUint32(o + 76, true), name + '/']);
+      else if (dir[o + 66] === 2) {
+        const s = dv.getUint32(o + 116, true), len = dv.getUint32(o + 120, true);
+        files.set(name, () => {
+          const data = len < cutoff ? chain(s, mfat, mini, ministream, 0) : big(s);
+          if (data.length < len) fail('파일이 손상되었거나 중간에 잘렸습니다.');
+          return data.subarray(0, len);
+        });
+      }
+    }
+    return files;
+  }
+
+  /* ---------- ZIP → Map(경로 → 바이트) ---------- */
+  function readZip(b) {
+    const v = view(b), files = new Map();
+    let e = b.length - 22;
+    while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) fail('파일이 손상되었거나 중간에 잘렸습니다.');
+    let p = v.getUint32(e + 16, true);
+    for (let n = v.getUint16(e + 10, true); n-- && v.getUint32(p, true) === 0x02014b50;) {
+      const method = v.getUint16(p + 10, true), len = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), o = v.getUint32(p + 42, true);
+      const name = new TextDecoder().decode(b.subarray(p + 46, p + 46 + nl));
+      files.set(name, () => {
+        const s = o + 30 + v.getUint16(o + 26, true) + v.getUint16(o + 28, true), raw = b.subarray(s, s + len);
+        return method ? inflate(raw) : raw;
+      });
+      p += 46 + nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    }
+    return files;
+  }
+
+  /* ---------- 문단 번호와 글머리표 ---------- */
+  const roman = n => [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']]
+    .reduce((s, [v, r]) => { while (n >= v) { s += r; n -= v; } return s; }, '');
+  const nth = (list, n) => list[(n - 1) % list.length];
+  const from = (code, n, len) => String.fromCodePoint(code + (n - 1) % len);
+  const circled = n => n <= 20 ? from(0x2460, n, 20) : n <= 35 ? from(0x3251, n - 20, 15) : n <= 50 ? from(0x32b1, n - 35, 15) : `(${n})`;
+  const units = (n, d, u) => n > 99 ? String(n) : (n >= 10 ? (n >= 20 ? d[Math.floor(n / 10)] : '') + u : '') + (n % 10 ? d[n % 10] : '');
+  const FORMATS = [
+    ['DIGIT', String], ['CIRCLED_DIGIT', circled], ['ROMAN_CAPITAL', roman], ['ROMAN_SMALL', n => roman(n).toLowerCase()],
+    ['LATIN_CAPITAL', n => from(65, n, 26)], ['LATIN_SMALL', n => from(97, n, 26)],
+    ['CIRCLED_LATIN_CAPITAL', n => from(0x24b6, n, 26)], ['CIRCLED_LATIN_SMALL', n => from(0x24d0, n, 26)],
+    ['HANGUL_SYLLABLE', n => nth('가나다라마바사아자차카타파하', n)], ['CIRCLED_HANGUL_SYLLABLE', n => from(0x326e, n, 14)],
+    ['HANGUL_JAMO', n => nth('ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ', n)], ['CIRCLED_HANGUL_JAMO', n => from(0x3260, n, 14)],
+    ['HANGUL_PHONETIC', n => units(n, ' 일이삼사오육칠팔구', '십')], ['IDEOGRAPH', n => units(n, ' 一二三四五六七八九', '十')],
+  ];
+  const WING = { 0x6c: '●', 0x6d: '❍', 0x6e: '■', 0x6f: '□', 0x71: '❑', 0x72: '❒', 0x74: '⧫', 0x75: '◆', 0x76: '❖', 0x77: '◆', 0x9f: '•', 0xa7: '▪', 0xa8: '◻', 0xb7: '•', 0xd8: '➢', 0xe0: '→', 0xe8: '➔', 0xfb: '✗', 0xfc: '✔', 0xfe: '☑' };
+  const bulletChar = c => { const n = c.charCodeAt(0); return n >= 0xe000 && n < 0xf900 ? n >> 8 === 0xf0 && WING[n & 255] || '•' : c; };
+  /* 번호 정의: {levels: [{text, fmt, start}]}. 같은 정의를 쓰는 문단끼리 이어서 센다. */
+  function counter() {
+    const state = new Map();
+    return (def, level) => {
+      if (!def?.levels[level]) return '';
+      if (!state.has(def)) state.set(def, []);
+      const c = state.get(def), begin = i => def.levels[i]?.start ?? 1;
+      c[level] = c[level] === undefined ? begin(level) : c[level] + 1;
+      c.length = level + 1;
+      for (let i = 0; i < level; i++) c[i] ??= begin(i);
+      const show = i => c[i] === undefined ? '' : (FORMATS[def.levels[i].fmt] || FORMATS[0])[1](c[i]);
+      return def.levels[level].text.replace(/\^([1-9])/g, (_, k) => show(k - 1)).replace(/\^[nN]/g, () => c.map((_, i) => show(i)).join('.'));
+    };
+  }
+
+  /* ---------- 공통 출력 ---------- */
+  class Para {
+    constructor() { this.s = ''; this.cut = false; }
+    text(t) { if (t) { if (this.cut && t[0] !== '\n') this.s += '\n'; this.cut = false; this.s += t; } }
+    block(t) {   // 표나 글상자: 앞뒤로 줄을 나눈다
+      if (!t.trim()) return;
+      if (this.s && !this.s.endsWith('\n')) this.s += '\n';
+      this.s += t.replace(/\n+$/, ''); this.cut = true;
+    }
+  }
+  const headed = (mark, body) => mark ? (body ? mark + ' ' + body : mark) : body;
+  const note = (kind, t) => ` [${kind}: ${t.replace(/\s+/g, ' ').trim()}]`;
+  /* cells: {r, c, text} */
+  function renderTable(cells, opt) {
+    const rows = [];
+    for (const x of cells) (rows[x.r] ??= [])[x.c] = x.text.trim();
+    return rows.map(r => {
+      const full = r.filter(Boolean);
+      if (opt.table === 'line' || full.length < 2) return full.join('\n');
+      return Array.from(r, t => (t || '').replace(/\s+/g, ' ')).join('\t').replace(/\t+$/, '');
+    }).filter(Boolean).join('\n');
+  }
+
+  /* ---------- HWP 5.x ---------- */
+  function records(b) {
+    const v = view(b), root = { kids: [] }, stack = [root];
+    for (let p = 0; p + 4 <= b.length;) {
+      const h = v.getUint32(p, true); p += 4;
+      let n = h >>> 20;
+      if (n === 4095) { if (p + 4 > b.length) break; n = v.getUint32(p, true); p += 4; }
+      const node = { tag: h & 1023, data: b.subarray(p, p + n), kids: [] }, level = h >>> 10 & 1023;
+      p += n;
+      stack.length = Math.min(stack.length, level + 1);
+      stack[stack.length - 1].kids.push(node);
+      stack.push(node);
+    }
+    return root.kids;
+  }
+  const u16 = (b, o) => o + 2 <= b.length ? b[o] | b[o + 1] << 8 : 0;
+  const u32 = (b, o) => (u16(b, o) | u16(b, o + 2) << 16) >>> 0;
+  const wstr = (b, o) => utf16(b.subarray(o + 2, o + 2 + u16(b, o) * 2));
+
+  function hwp5(b, opt) {
+    const files = readOle(b), head = files.get('FileHeader')?.();
+    if (!head) fail('한글 문서가 아닙니다.');
+    const flags = u32(head, 36);
+    if (flags & 2) fail('암호가 걸린 문서입니다. 한글에서 암호를 푼 뒤 다시 저장해 주세요.');
+    const unpack = x => flags & 1 ? inflate(x) : x;
+    const store = flags & 4 ? 'ViewText/' : 'BodyText/';
+    const sections = [...files.keys()].filter(k => k.startsWith(store + 'Section')).sort((a, c) => a.match(/\d+$/) - c.match(/\d+$/));
+    if (!sections.length) fail('문서에서 본문을 찾지 못했습니다.');
+
+    const shapes = [], nums = [], bullets = [], count = counter();
+    const walk = list => list.forEach(({ tag, data: d, kids }) => {
+      if (tag === 25) { const a = u32(d, 0); shapes.push({ type: a >>> 23 & 3, level: a >>> 25 & 7, id: u16(d, 30) }); }
+      if (tag === 24) bullets.push(bulletChar(String.fromCharCode(u16(d, 12))));
+      if (tag === 23) {
+        const levels = [];
+        let o = 0;
+        for (let i = 0; i < 7; i++) { levels.push({ fmt: u32(d, o) >>> 5 & 15, text: wstr(d, o + 12), start: 1 }); o += 14 + u16(d, o + 12) * 2; }
+        levels[0].start = u16(d, o) || 1;   // 0은 '지정 안 함'
+        if (d.length >= o + 30) levels.forEach((l, i) => { l.start = u32(d, o + 2 + i * 4); });
+        nums.push({ levels });
+      }
+      walk(kids);
+    });
+    const info = files.get('DocInfo');
+    if (info) walk(records(unpack(info())));
+
+    let outline = null;
+    const paras = list => list.map(para).join('\n');
+    /* 하위 어디에 있든 문단 목록을 순서대로 모은다 (글상자, 묶음 개체, 각주) */
+    const inner = (kids, out = []) => {
+      for (const k of kids) {
+        if (k.tag === 66) out.push(para(k));
+        else if (k.tag === 88) out.push(wstr(k.data, 4));
+        else inner(k.kids, out);
+      }
+      return out;
+    };
+    function table(ctrl) {
+      const caption = [], cells = [];
+      let cell = null, body = false;
+      for (const k of ctrl.kids) {
+        if (k.tag === 77) body = true;
+        else if (k.tag === 72 && body) cells.push(cell = { c: u16(k.data, 8), r: u16(k.data, 10), list: [] });
+        else if (k.tag === 66) (cell ? cell.list : caption).push(k);
+      }
+      const cap = paras(caption);
+      for (const x of cells) x.text = paras(x.list);
+      return (cap.trim() ? cap + '\n' : '') + renderTable(cells, opt);
+    }
+    function control(ctrl, out) {
+      const d = ctrl.data, id = String.fromCharCode(d[3], d[2], d[1], d[0]);
+      if (id === 'secd') outline = nums[u16(d, 18) - 1] || outline;
+      else if (id === 'tbl ') out.block(table(ctrl));
+      else if (id === 'gso ') out.block(inner(ctrl.kids).join('\n'));
+      else if (id === 'eqed') out.text(inner(ctrl.kids).join(' '));
+      else if (id === 'fn  ') out.text(note('각주', inner(ctrl.kids).join(' ')));
+      else if (id === 'en  ') out.text(note('미주', inner(ctrl.kids).join(' ')));
+      else if (id === 'head' || id === 'foot') { if (opt.headers) out.block(inner(ctrl.kids).join('\n')); }
+      else if (id === 'atno') {
+        const suffix = u16(d, 14);
+        out.text((FORMATS[u32(d, 4) >>> 4 & 255] || FORMATS[0])[1](u16(d, 8)) + (suffix ? String.fromCharCode(suffix) : ''));
+      }
+      else if (id === 'tcps') out.text(wstr(d, 4));
+      else if (id === 'tdut') out.text(`${wstr(d, 4)}(${wstr(d, 6 + u16(d, 4) * 2)})`);
+    }
+    function para(p) {
+      const out = new Para(), ctrls = p.kids.filter(k => k.tag === 71), shape = shapes[u16(p.data, 8)];
+      const t = p.kids.find(k => k.tag === 67)?.data || new Uint8Array(0);
+      let mark = '', next = 0;
+      /* 구역 정의가 이 문단 안에 있으면 개요 번호보다 먼저 읽어야 한다 */
+      for (const c of ctrls) if (u32(c.data, 0) === 0x73656364) control(c, out);
+      if (shape?.type === 3) mark = t.length > 2 ? bullets[shape.id - 1] || '' : '';
+      else if (shape?.type) mark = count(shape.type === 1 && !shape.id ? outline : nums[shape.id - 1], shape.level);
+      for (let i = 0; i + 1 < t.length; i += 2) {
+        const c = u16(t, i);
+        if (c >= 32) {
+          let j = i + 2;
+          while (j + 1 < t.length && u16(t, j) >= 32) j += 2;
+          out.text(utf16(t.subarray(i, j)));
+          i = j - 2;
+        } else if (c === 10) out.text('\n');
+        else if (c === 24) out.text('-');
+        else if (c === 30 || c === 31) out.text(' ');
+        else if (c && c !== 13 && (c < 24)) {   // 8글자짜리 제어 문자
+          if (c === 9) out.text('\t');
+          else if (!(c >= 4 && c <= 8 || c === 19 || c === 20) && next < ctrls.length) control(ctrls[next++], out);
+          i += 14;
+        }
+      }
+      return headed(mark, out.s);
+    }
+    return sections.map(k => {
+      const raw = files.get(k)();
+      return paras(records(unpack(flags & 4 ? openDistributed(raw) : raw)).filter(r => r.tag === 66));
+    }).join('\n');
+  }
+
+  /* ---------- HWPX ---------- */
+  function hwpx(b, opt) {
+    const files = readZip(b);
+    const sections = [...files.keys()].filter(k => /^Contents\/section\d+\.xml$/i.test(k)).sort((a, c) => a.match(/\d+/) - c.match(/\d+/));
+    if (!sections.length) fail('한글 문서(HWPX)가 아닙니다.');
+    const text = k => new TextDecoder().decode(files.get(k)());
+    if (files.has('META-INF/manifest.xml') && /encryption-data/.test(text('META-INF/manifest.xml'))) fail('암호가 걸린 문서입니다. 한글에서 암호를 푼 뒤 다시 저장해 주세요.');
+    const parse = k => {
+      const d = new DOMParser().parseFromString(text(k), 'application/xml');
+      if (d.getElementsByTagName('parsererror').length) fail('파일이 손상되었습니다.');
+      return d;
+    };
+    const all = (n, name) => [...n.getElementsByTagNameNS('*', name)];
+    const kid = (n, name) => [...n.children].find(c => c.localName === name);
+    const num = (n, a) => Number(n?.getAttribute(a)) || 0;
+    const fmt = s => Math.max(0, FORMATS.findIndex(f => f[0] === s));
+
+    const shapes = {}, nums = {}, bullets = {}, count = counter();
+    if (files.has('Contents/header.xml')) {
+      const h = parse('Contents/header.xml');
+      for (const p of all(h, 'paraPr')) {
+        const g = all(p, 'heading')[0];
+        if (g) shapes[p.getAttribute('id')] = { type: g.getAttribute('type'), id: g.getAttribute('idRef'), level: num(g, 'level') };
+      }
+      for (const n of all(h, 'numbering')) {
+        const levels = [];
+        for (const l of all(n, 'paraHead')) levels[num(l, 'level') - 1] = { text: l.textContent, fmt: fmt(l.getAttribute('numFormat')), start: l.hasAttribute('start') ? num(l, 'start') : 1 };
+        nums[n.getAttribute('id')] = { levels };
+      }
+      for (const n of all(h, 'bullet')) bullets[n.getAttribute('id')] = bulletChar(n.getAttribute('char') || '•');
+    }
+    let outline = null;
+    const list = n => n ? [...n.children].filter(c => c.localName === 'p').map(para).join('\n') : '';
+    const sub = n => list(kid(n, 'subList'));
+    const SPACE = { tab: '\t', lineBreak: '\n', nbSpace: ' ', fwSpace: ' ', hyphen: '-' };
+    function table(n) {
+      const cells = [];
+      [...n.children].filter(c => c.localName === 'tr').forEach((tr, r) => [...tr.children].filter(c => c.localName === 'tc').forEach((tc, c) => {
+        const a = kid(tc, 'cellAddr');
+        cells.push({ r: a ? num(a, 'rowAddr') : r, c: a ? num(a, 'colAddr') : c, text: sub(tc) });
+      }));
+      const cap = kid(n, 'caption') ? sub(kid(n, 'caption')) : '';
+      return (cap.trim() ? cap + '\n' : '') + renderTable(cells, opt);
+    }
+    function shape(n) {   // 도형, 그림, 묶음 개체
+      const parts = [];
+      for (const c of n.children) {
+        if (c.localName === 'drawText' || c.localName === 'caption') parts.push(sub(c));
+        else if (c.localName === 'tbl') parts.push(table(c));
+        else if (kid(c, 'drawText') || c.localName === 'container') parts.push(shape(c));
+      }
+      return parts.filter(Boolean).join('\n');
+    }
+    function node(n, out) {
+      const k = n.localName;
+      if (k === 't') {
+        for (const c of n.childNodes) {
+          if (c.nodeType === 3 || c.nodeType === 4) out.text(c.data.replace(/[\r\n]/g, ''));
+          else if (c.localName in SPACE) out.text(SPACE[c.localName]);
+        }
+      }
+      else if (k === 'run' || k === 'ctrl' || k === 'switch') for (const c of n.children) node(c, out);
+      else if (k === 'case' || k === 'default') { if (n.parentNode.firstElementChild === n) for (const c of n.children) node(c, out); }
+      else if (k in SPACE) out.text(SPACE[k]);
+      else if (k === 'secPr') outline = nums[n.getAttribute('outlineShapeIDRef')] || outline;
+      else if (k === 'tbl') out.block(table(n));
+      else if (k === 'equation') out.text(kid(n, 'script')?.textContent || '');
+      else if (k === 'footNote') out.text(note('각주', sub(n)));
+      else if (k === 'endNote') out.text(note('미주', sub(n)));
+      else if (k === 'header' || k === 'footer') { if (opt.headers) out.block(sub(n)); }
+      else if (k === 'autoNum') {
+        const f = kid(n, 'autoNumFormat');
+        out.text(FORMATS[fmt(f?.getAttribute('type'))][1](num(n, 'num')) + (f?.getAttribute('suffixChar') || ''));
+      }
+      else if (k === 'compose') out.text(n.getAttribute('composeText') || '');
+      else if (k === 'dutmal') out.text(`${kid(n, 'mainText')?.textContent || ''}(${kid(n, 'subText')?.textContent || ''})`);
+      else if (k === 'textart') out.block(n.getAttribute('text') || '');
+      else if (kid(n, 'drawText') || kid(n, 'caption') || k === 'container') out.block(shape(n));
+    }
+    function para(p) {
+      const out = new Para(), s = shapes[p.getAttribute('paraPrIDRef')];
+      const runs = [...p.children].filter(c => c.localName === 'run');
+      for (const r of runs) { const x = kid(r, 'secPr'); if (x) node(x, out); }
+      let mark = '';
+      if (s?.type === 'OUTLINE') mark = count(nums[s.id] || outline, s.level);
+      else if (s?.type === 'NUMBER') mark = count(nums[s.id], s.level);
+      for (const r of runs) node(r, out);
+      if (s?.type === 'BULLET' && out.s) mark = bullets[s.id] || '';
+      return headed(mark, out.s);
+    }
+    return sections.map(k => list(parse(k).documentElement)).join('\n');
+  }
+
+  return (b, opt = {}) => {
+    const is = (...sig) => sig.every((x, i) => b[i] === x);
+    let s;
+    if (!b.length) fail('빈 파일입니다.');
+    if (is(0xd0, 0xcf, 0x11, 0xe0)) s = hwp5(b, opt);
+    else if (is(0x50, 0x4b, 3, 4)) s = hwpx(b, opt);
+    else if (new TextDecoder('latin1').decode(b.subarray(0, 17)) === 'HWP Document File') fail('한글 97 이전 형식(HWP 3.0)입니다. 한글에서 열어 새 형식으로 저장한 뒤 다시 넣어 주세요.');
+    else fail('한글 문서가 아니거나 보안 프로그램(DRM)으로 잠긴 파일입니다.');
+    return s.replace(/[\u00a0\u2007]/g, ' ').replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+  };
+})();
+</script>
+
+<script>
+{
+  const $ = id => document.getElementById(id);
+  const items = [];   // {name, bytes, text, error}
+  let current = null, downloads = null;
+  /* claude.ai 안에서는 전용 저장 기능을, 그 밖에서는 일반 다운로드를 쓴다 */
+  const hosted = !!window.claude?.use;
+  if (hosted) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
+
+  const convert = it => {
+    it.text = it.error = '';
+    try {
+      it.text = hwpToText(it.bytes, { table: document.querySelector('[name=table]:checked').value, headers: $('hf').checked });
+      if (!it.text.trim()) it.error = '문서에 글자가 없습니다. 스캔한 그림만 든 문서일 수 있습니다.';
+    } catch (e) {
+      it.error = e.known ? e.message : '파일을 읽지 못했습니다. 손상된 파일일 수 있습니다.';
+      if (!e.known) console.error(e);
+    }
+  };
+  const chars = t => t.replace(/\s/g, '').length.toLocaleString('ko-KR') + '자';
+  const say = t => { $('info').textContent = t; };
+
+  function draw() {
+    $('list').hidden = !items.length;
+    $('zip').hidden = items.filter(i => !i.error).length < 2;
+    $('list').replaceChildren(...items.map(it => {
+      const li = document.createElement('li'), pick = document.createElement('button'), del = document.createElement('button');
+      const b = document.createElement('b'), s = document.createElement('span');
+      li.className = it === current ? 'on' : '';
+      pick.type = del.type = 'button'; pick.className = 'pick'; del.className = 'del';
+      b.textContent = it.name;
+      s.className = it.error ? 'hint bad' : 'hint'; s.textContent = it.error ? '변환 실패' : chars(it.text);
+      del.textContent = '×'; del.setAttribute('aria-label', it.name + ' 목록에서 빼기');
+      if (it === current) pick.setAttribute('aria-current', 'true');
+      pick.append(b, s);
+      pick.onclick = () => { current = it; draw(); };
+      del.onclick = () => { items.splice(items.indexOf(it), 1); if (current === it) current = items[0] || null; draw(); };
+      li.append(pick, del);
+      return li;
+    }));
+    const ok = !!current && !current.error;
+    $('copy').disabled = $('save').disabled = !ok;
+    $('name').textContent = current?.name || '변환 결과';
+    say(!current ? '파일을 고르면 여기에 텍스트가 나옵니다.' : ok ? '공백 빼고 ' + chars(current.text) : '변환하지 못했습니다.');
+    $('err').hidden = !current?.error; $('err').textContent = current?.error || '';
+    $('out').hidden = !!current?.error; $('out').value = current?.text || '';
+    $('out').scrollTop = 0;
+  }
+
+  async function add(files) {
+    let first = null;
+    for (const f of files) {
+      say(f.name + ' 변환 중…');
+      await new Promise(r => setTimeout(r));
+      const it = { name: f.name };
+      try { it.bytes = new Uint8Array(await f.arrayBuffer()); convert(it); } catch { it.error = '파일을 열지 못했습니다.'; it.bytes = new Uint8Array(0); }
+      items.push(it); first ??= it;
+    }
+    if (first) { current = first; draw(); }
+  }
+
+  async function save(filename, blob) {
+    if (hosted) {
+      if (!downloads) return say('여기서는 저장할 수 없습니다. 복사를 써 주세요.');
+      try { await downloads.save({ filename, data: blob }); say('저장했습니다.'); } catch { say('저장하지 않았습니다.'); }
+      return;
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = filename; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    say('저장했습니다.');
+  }
+  const txtName = n => n.replace(/\.hwpx?$/i, '') + '.txt';
+
+  /* 압축하지 않는 ZIP */
+  function zip(entries) {
+    const crc = b => { let c = -1; for (const x of b) { c ^= x; for (let k = 8; k--;) c = c >>> 1 ^ (c & 1 && 0xedb88320); } return ~c >>> 0; };
+    const enc = new TextEncoder(), parts = [], central = [], now = new Date();
+    const time = now.getHours() << 11 | now.getMinutes() << 5 | now.getSeconds() >> 1, date = now.getFullYear() - 1980 << 9 | now.getMonth() + 1 << 5 | now.getDate();
+    const pack = f => { const b = new Uint8Array(f.reduce((a, [s]) => a + s, 0)), v = new DataView(b.buffer); let o = 0; for (const [s, x] of f) { s === 2 ? v.setUint16(o, x, true) : v.setUint32(o, x, true); o += s; } return b; };
+    let at = 0;
+    for (const [name, text] of entries) {
+      const n = enc.encode(name), d = enc.encode(text), meta = [[2, 20], [2, 0x800], [2, 0], [2, time], [2, date], [4, crc(d)], [4, d.length], [4, d.length], [2, n.length], [2, 0]];
+      parts.push(pack([[4, 0x04034b50], ...meta]), n, d);
+      central.push(pack([[4, 0x02014b50], [2, 20], ...meta, [2, 0], [2, 0], [2, 0], [4, 0], [4, at]]), n);
+      at += 30 + n.length + d.length;
+    }
+    const size = central.reduce((a, b) => a + b.length, 0);
+    return new Blob([...parts, ...central, pack([[4, 0x06054b50], [2, 0], [2, 0], [2, entries.length], [2, entries.length], [4, size], [4, at], [2, 0]])], { type: 'application/zip' });
+  }
+
+  $('file').onchange = async e => { const f = [...e.target.files]; e.target.value = ''; await add(f); };
+  addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+  addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+  addEventListener('drop', e => { e.preventDefault(); $('drop').classList.remove('over'); add([...e.dataTransfer.files]); });
+  for (const el of document.querySelectorAll('fieldset input')) el.onchange = () => { items.forEach(convert); draw(); };
+  $('save').onclick = () => save(txtName(current.name), new Blob([current.text], { type: 'text/plain;charset=utf-8' }));
+  $('zip').onclick = () => {
+    const used = new Set();
+    save('hwp-텍스트.zip', zip(items.filter(i => !i.error).map(i => {
+      const base = txtName(i.name);
+      let n = base;
+      for (let k = 2; used.has(n); k++) n = base.replace(/\.txt$/, ` (${k}).txt`);
+      used.add(n);
+      return [n, i.text];
+    })));
+  };
+  $('copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(current.text); say('복사했습니다.'); }
+    catch { $('out').focus(); $('out').select(); say(document.execCommand('copy') ? '복사했습니다.' : '글을 선택해 두었습니다. 직접 복사해 주세요.'); }
+  };
+  draw();
+}
+</script>
+</body>
+</html>
