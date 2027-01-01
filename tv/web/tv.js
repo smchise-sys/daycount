@@ -8,7 +8,6 @@
   const BANNER_STAY = 4000;    // 채널 표시는 방송이 나오기 시작하고 이만큼 뒤에 사라짐
   const BANNER_MAX = 10000;    // 방송이 늦게 나와도 이만큼이면 사라짐
   const YT = "https://www.youtube.com";
-  const YT_WIDTH = 3840;       // 유튜브는 플레이어 크기(실제 픽셀)에 맞춰 화질을 고릅니다
   const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
   const LIST_ERRORS = 8;
   const LIST_REOPEN = 1500;    // ms
@@ -235,15 +234,7 @@
     return () => { dead = true; clearTimeout(timer); if (hls) hls.destroy(); video.removeAttribute("src"); video.load(); };
   }
 
-  // 플레이어를 4K 크기로 만들고 화면에 맞게 줄여 보여 줍니다. 그래야 유튜브가 최고 화질을 줍니다.
-  function fitFrame(frame) {
-    const w = $("player").clientWidth, h = $("player").clientHeight;
-    const k = Math.max(1, YT_WIDTH / (w * (window.devicePixelRatio || 1)));
-    Object.assign(frame.style, { right: "auto", bottom: "auto", width: w * k + "px", height: h * k + "px",
-      transformOrigin: "0 0", transform: `scale(${1 / k})` });
-  }
-  addEventListener("resize", () => { const f = $("player").querySelector("iframe"); if (f) fitFrame(f); });
-
+  // 화질은 유튜브가 플레이어 크기를 보고 고르며 밖에서 정하는 명령은 무시합니다. 그래서 화면에 꽉 채워 두기만 합니다.
   // 공식 유튜브 라이브를 유튜브 플레이어로 재생합니다. 안 되면 다음 방법으로 넘어갑니다:
   // 정해 둔 영상 → 그 계정에서 지금 하는 라이브(앱) → 채널 ID로 여는 라이브
   function playYoutube(ch) {
@@ -285,7 +276,6 @@
           send({ event: "command", func: "playVideo", args: [] });
         });
       });
-      fitFrame(frame);
       $("player").append(frame);
     };
     // 첫 영상이 막혀 있으면 (연령 제한 등) 목록 자체가 안 열리므로 다른 순번부터 다시 엽니다.
@@ -316,6 +306,13 @@
         if (!dead && showing === id && text) programTitle(text);
       }, 200);
     };
+    // 유튜브가 알아서 켜는 (외국어일 때도 있는) 자막을 끕니다. 영상이 바뀌면 다시 켜지고,
+    // 자막 기능이 늦게 켜지면 그 전에 보낸 명령은 소용이 없어 몇 번 나눠 보냅니다.
+    let hiding = [];
+    const hideCaptions = () => {
+      hiding.forEach(clearTimeout);
+      hiding = [0, 500, 1500, 4000].map((ms) => setTimeout(() => send({ event: "command", func: "unloadModule", args: ["captions"] }), ms));
+    };
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -340,6 +337,7 @@
         onVideo((video && video.video_id) || (/[?&]v=([\w-]{11})/.exec(m.info.videoUrl) || [])[1], video && video.title);
       }
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
+      if (m.event === "onStateChange" && !ch.sub) hideCaptions();
       if (typeof state === "number") {
         if (state === 1) broken = 0;
         report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
@@ -347,7 +345,7 @@
     };
     addEventListener("message", onMessage);
     next();
-    return () => { dead = true; clearTimeout(reopening); clearTimeout(asking); removeEventListener("message", onMessage); };
+    return () => { dead = true; clearTimeout(reopening); clearTimeout(asking); hiding.forEach(clearTimeout); removeEventListener("message", onMessage); };
   }
 
   function drawGuide() {
@@ -385,7 +383,6 @@
   function toggleGuide(open = $("guide").hidden) {
     $("guide").hidden = !open;
     document.documentElement.classList.toggle("menu", open);
-    dispatchEvent(new Event("resize")); // 버튼이 나오고 들어가면 화면 크기가 바뀝니다
     if (open) { cursor = cur; drawGuide(); }
     if (open) hideBanner();
     if (inApp && open) osd(channels[cur].no, channels[cur].name, true);

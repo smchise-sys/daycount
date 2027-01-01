@@ -319,6 +319,12 @@
       series("포켓몬 에볼루션즈", "PLi-MwfPpkXIIGrHPuiH7b3jaVa4wPWbs3"),
       vod("장삐쭈", "UChbE5OZQ6dRHECsX0tEPEZQ"),
     ],
+    // 소개글에 사용 허가를 밝힌 채널만. Caitou는 한글 자막이 영상 안에 들어 있어 sub가 필요 없습니다.
+    "중국 AI 드라마": [
+      vod("새벽서사 (한국어 더빙)", "UCpMrHrtKeELelcQqiunDfFQ"),
+      vod("로제 AI 드라마 (한국어 더빙)", "UCcF_AkOu9f19-iYeo-JaLRw"),
+      vod("Caitou AI 사극·무협 (한글자막)", "UC8pSY5vld-USdaotvNyahvg"),
+    ],
   };
 
   window.CHANNELS = Object.entries(groups)
