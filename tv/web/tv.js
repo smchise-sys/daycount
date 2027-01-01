@@ -6,6 +6,8 @@
   const DIGIT_WAIT = 1500;
   const RETRIES = 3;
   const YT = "https://www.youtube.com";
+  const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
+  const LIST_ERRORS = 5;
 
   // 느린 채널 거르기 (앱에서만)
   const WAIT_LIMIT = 15;       // 기다린 시간이 모두 합쳐 이만큼(초)이면 느린 채널로 보고 다음으로
@@ -206,6 +208,8 @@
   // 정해 둔 영상 → 그 계정에서 지금 하는 라이브(앱) → 채널 ID로 여는 라이브
   function playYoutube(ch) {
     const ways = [];
+    let picked = false, broken = 0; // 이어 틀기(list)에서만 씁니다
+    if (ch.list) ways.push(async () => `videoseries?list=${ch.list}&loop=1&`);
     if (ch.src) ways.push(async () => ch.src + "?");
     if (inApp && ch.at) ways.push(async () => {
       const r = await fetch(viaApp(`${YT}/${ch.at}/live`));
@@ -245,9 +249,21 @@
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.event === "onError") return next();
+      if (m.event === "onError") {
+        // 목록에서 재생이 막힌 영상은 건너뜁니다
+        if (ch.list && ++broken <= LIST_ERRORS) return send({ event: "command", func: "nextVideo", args: [] });
+        return next();
+      }
+      if (ch.list && !picked && m.event === "initialDelivery") {
+        picked = true; // 틀 때마다 최근 영상 가운데 아무거나 하나부터
+        const count = Math.min(LIST_RECENT, (m.info && m.info.playlist || []).length);
+        if (count > 1) send({ event: "command", func: "playVideoAt", args: [Math.floor(Math.random() * count)] });
+      }
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
-      if (typeof state === "number") report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
+      if (typeof state === "number") {
+        if (state === 1) broken = 0;
+        report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
+      }
     };
     addEventListener("message", onMessage);
     next();

@@ -3,9 +3,11 @@
 //   yt(이름, 유튜브 계정, 영상 ID, 채널 ID) : 공식 유튜브 계정의 라이브.
 //       영상 ID가 없거나 끝난 방송이면 앱이 그 계정에서 지금 하는 라이브를 찾습니다.
 //       채널 ID(UC...)는 브라우저에서 영상 ID 없이 라이브를 열 때만 씁니다.
+//   vod(이름, 채널 ID)                 : 공식 유튜브 채널의 최근 영상을 TV처럼 이어서 재생 (쇼츠 제외)
 (() => {
   const hls = (name, src) => ({ name, type: "hls", src });
   const yt = (name, at, src, channel) => ({ name, type: "youtube", at, src, channel });
+  const vod = (name, channel) => ({ name, type: "youtube", list: "UULF" + channel.slice(2) });
   const EBS = (name, id) => hls(name, `https://ebsonair.ebs.co.kr/${id}/familypc1m/playlist.m3u8`);
 
   const groups = {
@@ -116,8 +118,21 @@
       yt("G.I. JOE", "@hasbroOfficial", "TZ3mxF4U__k"),
       yt("KBS Kids", "@kbskids", "giOs6wyrWqs"),
     ],
-    "스포츠": [
+    "골프": [
       yt("JTBC GOLF", "@JTBCGOLFLove", "y0Fa_lEljWQ"),
+      vod("SBS Golf", "UC12XQWcIlaavjjbhh6EeMJw"),
+      vod("SBS Golf 레슨", "UCnY8QXU95EhOiPj30e9Maqg"),
+      vod("골프존", "UClgieCzaMtSRPBJiUfgcXzg"),
+      vod("KLPGA TV", "UCn3TW9VeWA0471tlQCiHkbA"),
+      vod("LPGA 코리아", "UCJd73FoI70yaZdSC173HcVw"),
+      vod("박세리 세리TV", "UC3oZhyvAz0YrpM5J6U9iVoQ"),
+      vod("김국진TV 거침없는 골프", "UCgp0KTkZeA9LGE7ooDzA5bA"),
+      vod("김구라 뻐꾸기 골프", "UC3eNWzE-pftCXatCuUAaHGw"),
+      vod("홍인규 골프TV", "UCUXDKiEsZH9Kcad-hksAK7g"),
+      vod("변기수 골프TV", "UCQVn712WYOFCXDHSrs0UcdA"),
+      vod("김광규의 싱글이 좋아", "UCnfWmMnUfam3GTqHtiOh1hg"),
+    ],
+    "스포츠": [
       yt("WWE", "@WWE", "uLHoWzJemyk"),
       yt("WWE NXT", "@WWENXT", "73hqAmUNvdk"),
       yt("talkSPORT", "@talkSPORT", "uLWEssCrXYc"),
