@@ -30,6 +30,23 @@
     if (text) $("sound").hidden = true;
   }
 
+  // 앱 안에서는 네이티브 쪽(Net.java)이 대신 받아 옵니다. 방송사 서버 대부분이 CORS를
+  // 허용하지 않아 웹 페이지가 직접 읽을 수 없기 때문입니다.
+  const viaApp = (url) => `/net?u=${encodeURIComponent(url)}`;
+  class AppLoader extends Hls.DefaultConfig.loader {
+    load(context, config, callbacks) {
+      const real = context.url;
+      const done = callbacks.onSuccess;
+      context.url = new URL(viaApp(real), location.href).href;
+      super.load(context, config, { ...callbacks, onSuccess: (res, stats, ctx, xhr) => {
+        // 재생목록 안의 상대 주소는 원래 서버(넘겨졌다면 마지막 주소) 기준입니다
+        res.url = (xhr && xhr.getResponseHeader("X-Final-Url")) || real;
+        ctx.url = real;
+        done(res, stats, ctx, xhr);
+      } });
+    }
+  }
+
   function tune(i) {
     i = (i + channels.length) % channels.length;
     if (i !== cur) prev = cur;
@@ -77,7 +94,7 @@
       if (hls) hls.destroy();
       hls = null;
       if (window.Hls && Hls.isSupported()) {
-        hls = new Hls();
+        hls = new Hls(inApp ? { loader: AppLoader } : {});
         hls.on(Hls.Events.MANIFEST_PARSED, start);
         hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(); });
         hls.loadSource(ch.src);
@@ -93,29 +110,50 @@
     return () => { dead = true; clearTimeout(timer); if (hls) hls.destroy(); video.removeAttribute("src"); video.load(); };
   }
 
-  // 방송사 공식 유튜브 라이브를 유튜브 플레이어로 재생합니다.
+  // 공식 유튜브 라이브를 유튜브 플레이어로 재생합니다. 안 되면 다음 방법으로 넘어갑니다:
+  // 정해 둔 영상 → 그 계정에서 지금 하는 라이브(앱) → 채널 ID로 여는 라이브
   function playYoutube(ch) {
-    const frame = document.createElement("iframe");
-    const q = new URLSearchParams({ channel: ch.src, autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin });
-    frame.src = `${YT}/embed/live_stream?${q}`;
-    frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
-    frame.title = ch.name;
-    const send = (msg) => frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify(msg), YT);
+    const ways = [];
+    if (ch.src) ways.push(async () => ch.src + "?");
+    if (inApp && ch.at) ways.push(async () => {
+      const r = await fetch(viaApp(`${YT}/${ch.at}/live`));
+      const m = r.ok && /"currentVideoEndpoint":.{0,400}?"videoId":"([\w-]{11})"/.exec(await r.text());
+      return m && m[1] !== ch.src ? m[1] + "?" : null;
+    });
+    if (ch.channel) ways.push(async () => `live_stream?channel=${ch.channel}&`);
+
+    let dead = false, frame = null;
+    const send = (msg) => frame && frame.contentWindow && frame.contentWindow.postMessage(JSON.stringify(msg), YT);
+    const next = async () => {
+      if (frame) frame.remove();
+      frame = null;
+      const way = ways.shift();
+      if (!way) return notice(`${ch.name}\n지금은 라이브 방송이 없거나 재생할 수 없습니다.`);
+      const path = await way().catch(() => null);
+      if (dead) return;
+      if (!path) return next();
+      const q = new URLSearchParams({ autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin });
+      frame = document.createElement("iframe");
+      frame.src = `${YT}/embed/${path}${q}`;
+      frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
+      frame.title = ch.name;
+      frame.addEventListener("load", () => {
+        send({ event: "listening", id: 1, channel: "widget" });
+        if (!soundOn) showSoundButton(() => {
+          send({ event: "command", func: "unMute", args: [] });
+          send({ event: "command", func: "playVideo", args: [] });
+        });
+      });
+      $("player").append(frame);
+    };
     const onMessage = (e) => {
-      if (e.origin !== YT || e.source !== frame.contentWindow) return;
+      if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.event === "onError") notice(`${ch.name}\n지금은 라이브 방송이 없거나 재생할 수 없습니다.`);
+      if (m.event === "onError") next();
     };
     addEventListener("message", onMessage);
-    frame.addEventListener("load", () => {
-      send({ event: "listening", id: 1, channel: "widget" });
-      if (!soundOn) showSoundButton(() => {
-        send({ event: "command", func: "unMute", args: [] });
-        send({ event: "command", func: "playVideo", args: [] });
-      });
-    });
-    $("player").append(frame);
-    return () => removeEventListener("message", onMessage);
+    next();
+    return () => { dead = true; removeEventListener("message", onMessage); };
   }
 
   function drawGuide() {

@@ -17,6 +17,8 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Shows the bundled TV page (assets/) full screen and feeds it remote-control keys. */
 public class MainActivity extends Activity {
@@ -49,12 +51,26 @@ public class MainActivity extends Activity {
         public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (!HOST.equals(u.getHost())) return null;
+            if ("/net".equals(u.getPath())) return fetch(u.getQueryParameter("u"), r.getRequestHeaders().get("Range"));
             String path = u.getPath() == null ? "" : u.getPath().substring(1);
             String type = path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "text/html";
             try {
                 return new WebResourceResponse(type, "utf-8", getAssets().open(path));
             } catch (IOException e) {
                 return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", null,
+                        new ByteArrayInputStream(new byte[0]));
+            }
+        }
+
+        private WebResourceResponse fetch(String url, String range) {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-store");
+            try {
+                Net.Reply n = Net.get(url, range);
+                headers.put("X-Final-Url", n.url);
+                return new WebResourceResponse(n.type, n.charset, n.status, n.reason, headers, n.body);
+            } catch (IOException | RuntimeException e) {
+                return new WebResourceResponse("text/plain", "utf-8", 502, "Bad Gateway", headers,
                         new ByteArrayInputStream(new byte[0]));
             }
         }
