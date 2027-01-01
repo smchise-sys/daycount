@@ -9,7 +9,7 @@
 (() => {
   const hls = (name, src) => ({ name, type: "hls", src });
   const yt = (name, at, src, channel) => ({ name, type: "youtube", at, src, channel });
-  const vod = (name, channel) => ({ name, type: "youtube", list: "UULF" + channel.slice(2) });
+  const vod = (name, channel, opt) => ({ name, type: "youtube", list: "UULF" + channel.slice(2), ...opt });
   const series = (name, list, opt) => ({ name, type: "youtube", list, whole: true, ...opt });
   const EBS = (name, id) => hls(name, `https://ebsonair.ebs.co.kr/${id}/familypc1m/playlist.m3u8`);
 
@@ -319,11 +319,23 @@
       series("포켓몬 에볼루션즈", "PLi-MwfPpkXIIGrHPuiH7b3jaVa4wPWbs3"),
       vod("장삐쭈", "UChbE5OZQ6dRHECsX0tEPEZQ"),
     ],
-    // 소개글에 사용 허가를 밝힌 채널만. Caitou는 한글 자막이 영상 안에 들어 있어 sub가 필요 없습니다.
-    "중국 AI 드라마": [
-      vod("새벽서사 (한국어 더빙)", "UCpMrHrtKeELelcQqiunDfFQ"),
-      vod("로제 AI 드라마 (한국어 더빙)", "UCcF_AkOu9f19-iYeo-JaLRw"),
-      vod("Caitou AI 사극·무협 (한글자막)", "UC8pSY5vld-USdaotvNyahvg"),
+    // 중국어 음성 + 한글 자막. 소개글에 사용 허가나 직접 제작을 밝힌 채널만 넣었습니다.
+    // Caitou는 한글 자막이 영상 안에 들어 있어 sub가 필요 없습니다.
+    "중국 AI 드라마 (한글자막)": [
+      vod("도요극장 AI 실사극", "UCM5-S9dVH1m6HaLTyBc7-BA", { sub: true }),
+      vod("칠점반극장 애니극", "UC_hprOb3JT9EkzBlWsESpcw", { sub: true }),
+      vod("Caitou AI 사극·무협", "UC8pSY5vld-USdaotvNyahvg"),
+      vod("동만신공장 애니극", "UCXN1bjuunaGRvLyj4hFG40g", { sub: true }),
+    ],
+    "숏드라마": [
+      vod("비글루", "UCNhfB7PdIcFLB-eMvWfGI0A"),
+      vod("릴숏 (한국어 더빙)", "UCTIh2iKa7-goG39ohgRFWQA"),
+      vod("드라마박스 (한국어 더빙)", "UCyKIeHu9Sv7_3Gqbg-vo3bg"),
+      vod("굿숏", "UCqZxCnBX4aL0ItzUW8E-kEA"),
+      vod("쇼타임", "UCmKW9mz-x2jc5MX-LggBNRg"),
+      vod("숏챠", "UCpwX-0b215jBgu7EHJwDtWA"),
+      vod("콬TV 웹드라마", "UCybPxZoFDPR1qbN04daAc2g"),
+      vod("대건단극 (한글자막)", "UCaTfc954X2uQ8oVpqHR8j1Q", { sub: true }),
     ],
   };
 

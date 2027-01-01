@@ -293,17 +293,24 @@
     let skipped = null;
     const skipVideo = () => ++broken > LIST_ERRORS ? next() : send({ event: "command", func: "nextVideo", args: [] });
     // 프로그램 제목. 목록에서 영상이 바뀌면 플레이어는 주소만 알려 주므로, 앱이 공개 영상 정보에서 제목을 받습니다.
-    let showing = null, asking = 0;
+    // 제목을 여러 언어로 올린 영상은 플레이어가 외국어 제목을 줄 때가 있어, 한글 제목을 찾으면 그것을 씁니다.
+    const korean = (text) => /[가-힣]/.test(text);
+    let showing = null, named = false, asking = 0;
     const onVideo = (id, title) => {
-      if (title) { showing = id; clearTimeout(asking); return programTitle(title); }
-      if (!id || id === showing) return;
+      if (title && (korean(title) || !inApp)) { showing = id; named = true; clearTimeout(asking); return programTitle(title); }
+      if (!id) return;
+      if (id === showing) {
+        if (title && !named) { named = true; programTitle(title); }
+        return;
+      }
       showing = id;
-      programTitle("");
+      named = !!title;
+      programTitle(title || "");
       clearTimeout(asking);
       if (inApp) asking = setTimeout(async () => {
         const info = `${YT}/oembed?format=json&url=${encodeURIComponent(`${YT}/watch?v=${id}`)}`;
         const text = await fetch(viaApp(info)).then((r) => r.ok && r.json()).then((j) => j && j.title).catch(() => null);
-        if (!dead && showing === id && text) programTitle(text);
+        if (!dead && showing === id && text && (!named || korean(text))) { named = true; programTitle(text); }
       }, 200);
     };
     // 유튜브가 알아서 켜는 (외국어일 때도 있는) 자막을 끕니다. 영상이 바뀌면 다시 켜지고,
