@@ -8,9 +8,11 @@
 //       { sub: true } 는 외국어 영상이라 한글 자막을 켠다는 뜻입니다.
 //   eps(이름, "영상ID 영상ID ...")      : 끝난 드라마의 본편만 1화부터 차례로 재생. 다음에 켜면 보던 자리에서 이어집니다.
 //       재생목록에 예고편이 섞여 있거나 순서가 거꾸로일 때 씁니다.
+//   { drama: true } 는 한 드라마만 계속 트는 채널이라는 뜻입니다 (eps는 모두 그렇습니다).
+//       랜덤 드라마 모드에서는 이런 채널들이 분야마다 채널 하나로 합쳐집니다.
 (() => {
   const hls = (name, src) => ({ name, type: "hls", src });
-  const yt = (name, at, src, channel) => ({ name, type: "youtube", at, src, channel });
+  const yt = (name, at, src, channel, opt) => ({ name, type: "youtube", at, src, channel, ...opt });
   const vod = (name, channel, opt) => ({ name, type: "youtube", list: "UULF" + channel.slice(2), ...opt });
   const series = (name, list, opt) => ({ name, type: "youtube", list, whole: true, ...opt });
   const eps = (name, ids) => ({ name, type: "youtube", list: ids.split(" "), whole: true });
@@ -85,10 +87,10 @@
       eps("모래시계", "_fOniZQJ-Og IrDVftXIYOg Q0wXegMO-jA Wo9n0mYAQ2E 2fZv1wwk4ks QJvdy7Bvd_Q 0WXoiT2oQAc qRxbuildDgg Lw99r1_AJBU OJoWa2cenf8 sx8fXiSX5Ao dIGadir0CQY RxChks9AziE RdqT26Quk4w Nh0l5TEj95U q0uNl4qWsLg SKPkA8jN_RM llOXPGNyNnI d1U1hRZgxlk BBZj2X9xj4o 8y2rc8lqYPw nrV-b0d8LrA pGCVzAETNfg 9d1n65VZl84"),
       eps("태조 왕건", "sqe_czpTHNs NEhmJVdDsDs VwV4TQx7uiI ZM6IBowKRys Ms85c1CAUw4 AnSijaf1X-0 Bni9R1N1eeA jo3X8yI8Gp4 R7Ds8g0JmRQ TohsMDPn4Nc X3vYMVl6gE0 0gYqE3aJD4A Yut2ii9kECM vthcYod60X4 Hg_W0ugLgdY zd5fUYG3JxA rZw6eikDUuY UXwcGrYcWx0 v-fMwYqxz1I JTjUxBJEwhQ p9NksP8J3J4 is6L-o32otU LrWKW25JiN0 lFyySp6kilQ OzAeSdwoE1k M7IuBLz4eG0 gHWfX7CdBYE jxxuRLtSLKM rsqS5jlYIVY FcmjT3zyLpc kZfnt86V6TI EyHXpTBkXjQ NbgbWgMIugM 0CipIvROfPU e_47kijqJLs oZktGqcHUQg 5RtFIAy4xwI uQoF69ypWV0 bvNwGMaRcsw nT3Q3lSE8bs Awnx_EZbbYM fA9feDcE0gA 7iE7tnIpMLQ la1WVnB6kMY VbCP4D9h1mU dths386SqX8 r0KUJrFZLjg I6R7X-KyJx0 BA9rSsClvb0 aGCgimXMU-U"),
       yt("SBS 시트콤", "@BBACKENT", "ZQgErmtYeTE"),
-      yt("푸른거탑", "@DiggleClassic", "H3uur6g_9CA"),
-      yt("동이", "@MBCdrama_classic", "WfyKVMkVuS8"),
-      yt("꿈의 궁전", "@BBACKD", "wH3ViCJVbJM"),
-      yt("THE K2", "@DigginKContents", "MK002brOzQo"),
+      yt("푸른거탑", "@DiggleClassic", "H3uur6g_9CA", null, { drama: true }),
+      yt("동이", "@MBCdrama_classic", "WfyKVMkVuS8", null, { drama: true }),
+      yt("꿈의 궁전", "@BBACKD", "wH3ViCJVbJM", null, { drama: true }),
+      yt("THE K2", "@DigginKContents", "MK002brOzQo", null, { drama: true }),
     ],
     "음악": [
       yt("올 더 케이팝", "@ALLTHEKPOP", "bI2nrOdgwZ8"),
@@ -354,7 +356,7 @@
     "웹드라마": [
       series("짧은대본 몰아보기", "PLcaCoeQoNHj_cU3o3RKOM-fqQ8VF1mQJG"),
       series("픽고 본편", "PL98dl1M6shCFwHRENUpeyIrBw_jEh3TU7"),
-      series("리얼:타임:러브 몰아보기", "PLCK3oqD7hdaGVY5aH_4S7TzE7ADE5_qWQ"),
+      series("리얼:타임:러브 몰아보기", "PLCK3oqD7hdaGVY5aH_4S7TzE7ADE5_qWQ", { drama: true }),
       vod("팡팡스튜디오", "UCJ-ofC67CjMxBRmRIb6s9-w"),
       eps("에이틴 시즌1", "XwHgjmRoNc4 c9hSEcmQJa8 aqjzhyhfC5Q nP_JrlpiIIs -7vGsE6Hmzc yZeLiJN-3Fw sGv2lcGcVgs SiDXArHH-M4 8FJIStYn7T0 5fTP9sEFtvI FcU1tTAtPzo 8Mx6Qyd8GWE a6TwTkaxxtM BJ1bFKpSBmM c8Us36TxoAc XEAjJRpjTeI PhfTNd-oZo4 yJUgSwnvaxA dfG64hh5LRQ lOfQMB8SD_Q 69tE59Tjz24 SmqclJ7bIok bsLbtmKPGVY FFA4pkbtRxg"),
       eps("에이틴 시즌2", "1_G7ugz9yQQ nsOu2E3gyU4 2XW55NnySdk P0zzKKXB-Uc B7MBHvb2GAM IJ4Hlu2Zcqs 4tUoub_ne44 60nYLFYTYgg 9ChC6WWSKeU GNV3V0UESYQ GEsTgGXQBvM t3SkMGZZtVE RVmyQ9MGExw VsjZOmIc_KY RkvwKz5KSkA iRDydLIXfrg XyMvkgWKyy0 qXT9v-RrFGU e2FJG5WInaA znmn4tw_7_c"),

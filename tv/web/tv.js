@@ -15,6 +15,8 @@
   const LIST_ERRORS = 8;
   const LIST_REOPEN = 1500;    // ms
 
+  const KEEP_DRAMA = 10 * 60000; // 랜덤 드라마 채널에서 나온 드라마는 채널을 떠난 뒤 이만큼 그대로
+
   // 느린 채널 거르기 (앱에서만)
   const WAIT_LIMIT = 15;       // 기다린 시간이 모두 합쳐 이만큼(초)이면 느린 채널로 보고 다음으로
   const IDLE_WEIGHT = 0.4;     // 유튜브의 "시작 전" 상태는 앞 광고일 수도 있어 천천히 셉니다
@@ -38,14 +40,72 @@
   let off = store.json("tv.off", []);           // 설정에서 꺼 둔 분야
   let captions = store.get("tv.captions") !== "off"; // 외국어 영상에 한글 자막을 켤지
   let setCaptions = () => {};                   // 지금 나오는 영상에 바로 적용
-  const shown = () => window.CHANNELS.filter((c) => !removed.includes(c.name) && !off.includes(c.group));
+
+  // 랜덤 드라마: 드라마 하나만 계속 트는 채널들을 분류마다 채널 하나(pool이 있는 채널)로 합칩니다.
+  let random = store.get("tv.random") !== "off";
+  let picks = store.json("tv.picks", {});       // 분류 → [뽑힌 채널 이름, 마지막으로 본 시각]
+  let tuned = null;                             // 지금 나오는 채널. 랜덤 채널이면 그 안에서 뽑힌 드라마
+  const isDrama = (c) => c.drama || Array.isArray(c.list);
+  const title = (c) => c.name.replace(/ \(\d+~\d+회\)$/, ""); // 길어서 둘로 나눈 드라마는 한 편으로 칩니다
+  const mixes = new Map();
+  for (const g of new Set(window.CHANNELS.map((c) => c.group))) {
+    const all = window.CHANNELS.filter((c) => c.group === g), dramas = all.filter(isDrama), first = dramas[0];
+    if (!g || dramas.length < 2) continue;
+    // 드라마뿐인 분류는 목록에서 "랜덤 드라마"로 한데 모입니다
+    mixes.set(g, { no: first.no, name: g.replace(/ 정주행$/, ""), group: all.length === dramas.length ? "랜덤 드라마" : g, category: g, first, pool: [] });
+  }
+  function shown() {
+    const on = window.CHANNELS.filter((c) => !removed.includes(c.name) && !off.includes(c.group));
+    for (const m of mixes.values()) m.pool = on.filter((c) => c.group === m.category && isDrama(c));
+    if (!random) return on;
+    return [...new Set(on.map((c) => (isDrama(c) && mixes.get(c.group)) || c))].sort((a, b) => a.no - b.no);
+  }
+  const titles = (mix) => [...new Set(mix.pool.map(title))];
+  function setPick(mix, ch) {
+    picks[mix.category] = [ch.name, Date.now()];
+    store.set("tv.picks", JSON.stringify(picks));
+    return ch;
+  }
+  // 아직 유지되는 드라마. 시간이 지났으면 없음
+  function kept(mix) {
+    const [name, at] = picks[mix.category] || [], age = Date.now() - at;
+    return (age >= 0 && age < KEEP_DRAMA && mix.pool.find((c) => c.name === name)) || null;
+  }
+  // 새로 뽑기. 바로 전에 나온 드라마는 빼고, 둘로 나눈 드라마는 보던 쪽을 틉니다
+  function draw(mix, last) {
+    const all = titles(mix), others = all.filter((t) => !last || t !== title(last)), from = others.length ? others : all;
+    const name = from[Math.floor(Math.random() * from.length)], parts = mix.pool.filter((c) => title(c) === name);
+    const part = store.json("tv.part", {})[name];
+    return setPick(mix, parts.find((c) => c.name === part) || parts[0]);
+  }
+  const real = (ch) => {
+    if (!ch.pool) return ch;
+    const last = picks[ch.category];
+    return kept(ch) || draw(ch, last && { name: last[0] });
+  };
+  // 보고 있는 동안에는 마지막으로 본 시각을 계속 고칩니다
+  function touch(ch) { const now = ch && ch.pool && kept(ch); if (now) setPick(ch, now); }
+  const savePart = (ch) => { if (title(ch) !== ch.name) store.set("tv.part", JSON.stringify({ ...store.json("tv.part", {}), [title(ch)]: ch.name })); };
+  // 드라마가 마지막 화까지 끝났을 때: 나눠 둔 뒤쪽이 있으면 이어서, 없으면 다른 드라마
+  function finished(ch) {
+    const mix = channels[cur];
+    if (!mix.pool || !mix.pool.includes(ch)) return;
+    const parts = mix.pool.filter((c) => title(c) === title(ch)), rest = parts[parts.indexOf(ch) + 1];
+    savePart(rest || parts[0]);
+    if (rest) setPick(mix, rest); else draw(mix, ch);
+    tune(cur);
+  }
+
   let channels = shown();
   if (!channels.length) { removed = []; off = []; channels = shown(); }
   // 이 채널의 순번. 꺼졌거나 제거된 채널이면 그다음에 나오는 채널
   function near(ch) {
-    const all = window.CHANNELS, at = all.indexOf(ch);
+    if (channels.includes(ch)) return channels.indexOf(ch);
+    const all = window.CHANNELS, last = ch.pool && picks[ch.category];
+    const at = all.indexOf(ch.pool ? (last && all.find((c) => c.name === last[0])) || ch.first : ch);
     for (let k = 0; k < all.length; k++) {
-      const i = channels.indexOf(all[(at + k) % all.length]);
+      const c = all[(at + k) % all.length];
+      const i = channels.findIndex((x) => x === c || (x.pool && x.pool.includes(c)));
       if (i >= 0) return i;
     }
     return 0;
@@ -64,7 +124,7 @@
   function hideBanner() { clearTimeout(bannerTimer); bannerWaits = false; $("banner").classList.remove("on"); }
   function showBanner(ch, stay) {
     $("bnNo").textContent = ch.no;
-    $("bnName").textContent = ch.name;
+    $("bnName").textContent = ch.pool ? `${ch.name} · ${tuned.name}` : ch.name;
     $("bnGroup").textContent = ch.group || "";
     $("bnTime").textContent = new Date().toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
     $("banner").classList.add("on");
@@ -146,6 +206,12 @@
       tuneTimer = setTimeout(() => { skips = 0; tune(cur); }, OFFLINE_RETRY);
       return;
     }
+    const mix = channels[cur];
+    if (mix.pool && mix.pool.includes(ch) && titles(mix).length > 1) { // 랜덤 채널은 그 자리에서 다른 드라마로
+      if (sure) strike(ch); else pending = ch;
+      draw(mix, ch);
+      return tune(cur);
+    }
     const next = channels[(cur + dir + channels.length) % channels.length];
     if (sure) strike(ch); else pending = ch;
     tune(channels.indexOf(next));
@@ -154,14 +220,18 @@
 
   function strike(ch) {
     strikes[ch.name] = (strikes[ch.name] || 0) + 1;
-    const i = channels.indexOf(ch);
-    if (strikes[ch.name] >= STRIKES && i >= 0 && channels.length > 1) {
+    const mix = channels.find((c) => c.pool && c.pool.includes(ch)), i = channels.indexOf(mix || ch);
+    const whole = !mix || mix.pool.length === 1; // 채널째로 없어지는지, 랜덤 채널에서 한 편만 빠지는지
+    if (strikes[ch.name] >= STRIKES && i >= 0 && (!whole || channels.length > 1)) {
       delete strikes[ch.name];
       removed.push(ch.name);
       store.set("tv.removed", JSON.stringify(removed));
-      channels.splice(i, 1);
-      const shift = (n) => Math.min(n > i ? n - 1 : n, channels.length - 1);
-      cur = shift(cur); prev = shift(prev); cursor = shift(cursor);
+      if (mix) mix.pool.splice(mix.pool.indexOf(ch), 1);
+      if (whole) {
+        channels.splice(i, 1);
+        const shift = (n) => Math.min(n > i ? n - 1 : n, channels.length - 1);
+        cur = shift(cur); prev = shift(prev); cursor = shift(cursor);
+      }
       if (!$("guide").hidden) drawGuide();
     }
     store.set("tv.strikes", JSON.stringify(strikes));
@@ -169,11 +239,14 @@
 
   // 켜고 끈 것을 반영합니다. 보던 채널이 꺼졌으면 다음 채널로 넘어갑니다.
   function refresh() {
-    const now = channels[cur], before = channels[prev];
+    const now = tuned, before = channels[prev];
     channels = shown();
     cur = near(now);
     prev = near(before);
-    if (channels[cur] !== now) { tune(cur); hideBanner(); }
+    const ch = channels[cur];
+    if (ch.pool && ch.pool.includes(now)) setPick(ch, now); // 보던 드라마는 그대로 둡니다
+    if (real(ch) !== now) { tune(cur); hideBanner(); }
+    else $("railNo").textContent = "CH " + ch.no;
   }
 
   function restoreAll() {
@@ -187,13 +260,13 @@
 
   function tune(i) {
     i = (i + channels.length) % channels.length;
-    if (i !== cur) prev = cur;
+    if (i !== cur) { if (!starting) touch(channels[cur]); prev = cur; }
     cur = i;
-    const ch = channels[i];
+    const ch = tuned = real(channels[i]);
     store.set("tv.last", ch.name); // 번호는 편성표가 바뀌면 달라집니다
-    $("railNo").textContent = "CH " + ch.no;
+    $("railNo").textContent = "CH " + channels[i].no;
     programTitle("");
-    showBanner(ch);
+    showBanner(channels[i]);
     stopWatch();
     stop();
     stop = () => {};
@@ -341,10 +414,13 @@
       if (!resumed && id === ids[episode]) { resumed = true; watching = id; savedAt = Date.now(); }
       if (!resumed) return;
       const moved = id && id !== watching && ids.includes(id);
+      const over = moved && id === ids[0] && watching === ids[ids.length - 1];
       if (moved) watching = id;
       else if (typeof time !== "number" || !watching || Date.now() - savedAt < SEEN_EVERY) return;
       savedAt = Date.now();
       store.set("tv.seen", JSON.stringify({ ...store.json("tv.seen", {}), [ch.name]: [watching, moved ? 0 : Math.floor(time)] }));
+      savePart(ch);
+      if (over) setTimeout(() => { if (!dead) finished(ch); });
     };
     // 프로그램 제목. 목록에서 영상이 바뀌면 플레이어는 주소만 알려 주므로, 앱이 공개 영상 정보에서 제목을 받습니다.
     // 제목을 여러 언어로 올린 영상은 플레이어가 외국어 제목을 줄 때가 있어, 한글 제목을 찾으면 그것을 씁니다.
@@ -465,7 +541,8 @@
   }
   const heading = (text) => { const li = document.createElement("li"); li.className = "group"; li.textContent = text; return li; };
 
-  // 설정 화면의 줄들: 자막, 그리고 분야마다 하나
+  // 설정 화면의 줄들: 자막, 랜덤 드라마, 그리고 분야마다 하나
+  const TOGGLES = 2;
   const groups = [...new Set(window.CHANNELS.map((c) => c.group))].filter(Boolean);
   function choose(i) {
     spot = i;
@@ -473,8 +550,12 @@
       captions = !captions;
       store.set("tv.captions", captions ? "on" : "off");
       setCaptions();
+    } else if (i === 1) {
+      random = !random;
+      store.set("tv.random", random ? "on" : "off");
+      refresh();
     } else {
-      const g = groups[i - 1], before = off;
+      const g = groups[i - TOGGLES], before = off;
       off = off.includes(g) ? off.filter((x) => x !== g) : [...off, g];
       if (!shown().length) { off = before; osd("", "분야 하나는 켜 두어야 합니다"); }
       else { store.set("tv.off", JSON.stringify(off)); refresh(); }
@@ -489,8 +570,9 @@
     };
     $("list").replaceChildren(
       heading("유튜브 자막"), line("외국어 영상의 한글 자막", 0, captions),
+      heading("드라마 (켜면 분류마다 채널 하나로 합침)"), line("랜덤 드라마 모드", 1, random),
       heading("분야 (끄면 채널을 돌릴 때 건너뜁니다)"),
-      ...groups.map((g, i) => line(`${g} ${window.CHANNELS.filter((c) => c.group === g).length}개`, i + 1, !off.includes(g))));
+      ...groups.map((g, i) => line(`${g} ${window.CHANNELS.filter((c) => c.group === g).length}개`, i + TOGGLES, !off.includes(g))));
   }
   function openSettings() {
     if ($("guide").hidden) toggleGuide(true);
@@ -520,6 +602,7 @@
       b.type = "button";
       no.textContent = ch.no;
       b.append(no, ch.name);
+      if (ch.pool) { const s = document.createElement("span"), now = kept(ch); s.textContent = now ? `지금 ${now.name}` : `${titles(ch).length}편 중 랜덤`; b.append(s); b.className = "mix"; }
       b.classList.toggle("sel", i === cursor);
       b.onclick = () => { toggleGuide(false); tune(i); };
       lines.set(i, b);
@@ -527,7 +610,7 @@
       if (!ch.group || (i && channels[i - 1].group === ch.group)) return [li];
       return [heading(ch.group), li];
     }));
-    const top = row("설정", cursor === SETTINGS, openSettings, "분야 끄기 · 자막");
+    const top = row("설정", cursor === SETTINGS, openSettings, "분야 · 랜덤 · 자막");
     top.className = "top";
     $("list").prepend(top);
     lines.set(SETTINGS, top.firstChild);
@@ -564,9 +647,12 @@
     clearTimeout(digitTimer);
     const no = Number(digits), i = channels.findIndex((c) => c.no === no);
     digits = "";
-    if (i < 0) return osd(no, window.CHANNELS.some((c) => c.no === no && off.includes(c.group)) ? "꺼 둔 분야" : "없는 채널");
+    // 랜덤 채널에 합쳐진 드라마의 번호를 누르면 그 채널에서 그 드라마를 틉니다
+    const mix = i < 0 && channels.find((c) => c.pool && c.pool.some((d) => d.no === no));
+    if (mix) setPick(mix, mix.pool.find((d) => d.no === no));
+    else if (i < 0) return osd(no, window.CHANNELS.some((c) => c.no === no && off.includes(c.group)) ? "꺼 둔 분야" : "없는 채널");
     $("osd").classList.remove("on");
-    tune(i);
+    tune(mix ? channels.indexOf(mix) : i);
   }
 
   // 모든 조작이 모이는 곳. 안드로이드 앱의 리모컨 키도 window.tvKey로 들어옵니다.
@@ -580,7 +666,7 @@
     if (a === "settings" || (a === "0" && open && !digits)) { if (settings) toggleGuide(false); else openSettings(); }
     else if (/^\d$/.test(a)) digit(a);
     else if (settings && /^(up|down)$/.test(a)) {
-      spot = (spot + (a === "up" ? -1 : 1) + groups.length + 1) % (groups.length + 1);
+      spot = (spot + (a === "up" ? -1 : 1) + groups.length + TOGGLES) % (groups.length + TOGGLES);
       drawGuide();
     } else if (settings && !digits && /^(left|right|ok)$/.test(a)) choose(spot);
     else if (settings && /^(list|close)$/.test(a)) closeSettings();
@@ -648,6 +734,8 @@
 
   // 홈 화면에 다녀오면 밀린 방송 대신 지금 방송을 새로 받습니다
   if (inApp) document.addEventListener("visibilitychange", () => { if (!document.hidden) tune(cur); });
+
+  setInterval(() => { if (!document.hidden && !starting) touch(channels[cur]); }, 30000);
 
   document.documentElement.classList.toggle("app", inApp);
   if (new URLSearchParams(location.search).has("remote")) document.documentElement.classList.add("remote");

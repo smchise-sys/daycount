@@ -41,6 +41,9 @@ button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
 /* 맨 위 설정 줄은 목록을 내려도 늘 보입니다 */
 #list .top { position: sticky; top: 0; background: #0d1018; box-shadow: 0 1px #2b3350; }
 #list button span { margin-left: auto; color: #6ee7a0; white-space: nowrap; }
+/* 랜덤 드라마 채널: 이름 아래 줄에 지금 나오는 드라마 */
+#list button.mix { flex-wrap: wrap; row-gap: 3px; }
+#list .mix span { flex: 0 0 100%; margin: 0; padding-left: calc(36px + 14px); font-size: 15px; overflow: hidden; text-overflow: ellipsis; }
 #list .top span { color: #9aa3b8; font-size: 15px; }
 #list .off button { color: #8a93a8; }
 #list .off span { color: #ff8f8f; }
