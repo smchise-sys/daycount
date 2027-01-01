@@ -3,6 +3,8 @@
   const $ = (id) => document.getElementById(id);
   const inApp = new URLSearchParams(location.search).has("app"); // 안드로이드 앱: 소리 자동재생 허용
   const TUNE_DELAY = 250;      // 채널을 연달아 넘길 때는 멈춘 채널만 재생
+  const HOLD_DELAY = 1000;     // 버튼을 누르고 있는 동안은 재생을 미룸 (떼면 바로 재생)
+  const HOLD_EVERY = 120;      // 누르고 있을 때 한 칸씩 넘어가는 간격
   const DIGIT_WAIT = 1500;
   const RETRIES = 3;
   const BANNER_STAY = 4000;    // 채널 표시는 방송이 나오기 시작하고 이만큼 뒤에 사라짐
@@ -200,7 +202,17 @@
     $("sound").hidden = true;
     notice("");
     clearTimeout(tuneTimer);
-    tuneTimer = setTimeout(() => { startWatch(ch); stop = (ch.type === "hls" ? playHls : playYoutube)(ch); }, TUNE_DELAY);
+    const play = () => { starting = null; startWatch(ch); stop = (ch.type === "hls" ? playHls : playYoutube)(ch); };
+    starting = { play, at: Date.now() + TUNE_DELAY };
+    tuneTimer = setTimeout(play, holding ? HOLD_DELAY : TUNE_DELAY);
+  }
+  // 채널 버튼을 누르고 있는지, 재생을 기다리는 채널
+  let holding = false, starting = null;
+  function release() {
+    holding = false;
+    if (!starting) return;
+    clearTimeout(tuneTimer);
+    tuneTimer = setTimeout(starting.play, Math.max(0, starting.at - Date.now()));
   }
 
   function showSoundButton(unmute) {
@@ -493,7 +505,16 @@
     const sel = $("list").querySelector(".sel");
     if (sel) sel.scrollIntoView({ block: "center" });
   }
+  // 채널 목록에서 고른 줄만 옮깁니다. 수백 줄을 다시 그리면 느린 TV에서 키 입력이 밀립니다.
+  let lines = new Map(); // 순번 → 줄
+  function moveTo(i) {
+    lines.get(cursor).classList.remove("sel");
+    cursor = i;
+    lines.get(cursor).classList.add("sel");
+    lines.get(cursor).scrollIntoView({ block: "center" });
+  }
   function drawChannels() {
+    lines = new Map();
     $("list").replaceChildren(...channels.flatMap((ch, i) => {
       const li = document.createElement("li"), b = document.createElement("button"), no = document.createElement("b");
       b.type = "button";
@@ -501,6 +522,7 @@
       b.append(no, ch.name);
       b.classList.toggle("sel", i === cursor);
       b.onclick = () => { toggleGuide(false); tune(i); };
+      lines.set(i, b);
       li.append(b);
       if (!ch.group || (i && channels[i - 1].group === ch.group)) return [li];
       return [heading(ch.group), li];
@@ -508,7 +530,11 @@
     const top = row("설정", cursor === SETTINGS, openSettings, "분야 끄기 · 자막");
     top.className = "top";
     $("list").prepend(top);
-    if (removed.length) $("list").append(row(`제거된 채널 ${removed.length}개 되살리기`, cursor === channels.length, restoreAll));
+    lines.set(SETTINGS, top.firstChild);
+    if (!removed.length) return;
+    const back = row(`제거된 채널 ${removed.length}개 되살리기`, cursor === channels.length, restoreAll);
+    $("list").append(back);
+    lines.set(channels.length, back.firstChild);
   }
   // 다음(1) 또는 이전(-1) 분야의 첫 채널
   function otherGroup(from, step, inGuide) {
@@ -545,7 +571,9 @@
 
   // 모든 조작이 모이는 곳. 안드로이드 앱의 리모컨 키도 window.tvKey로 들어옵니다.
   // 처리했으면 true (뒤로가기가 false면 앱을 닫습니다).
-  function act(a) {
+  // held: 누르고 있을 수 있는 버튼. 떼면 tvKeyUp이 불립니다.
+  function act(a, held = false) {
+    holding = held;
     const open = !$("guide").hidden;
     skips = 0;
     if (/^(ch)?(up|down)$/.test(a) && !open) dir = a.endsWith("up") ? 1 : -1;
@@ -559,14 +587,13 @@
     else if (a === "up" || a === "down") {
       if (open) { // 목록에서는 눈에 보이는 위아래로 움직입니다
         const last = channels.length - (removed.length ? 0 : 1); // 맨 위는 설정(-1), 맨 아래는 되살리기
-        cursor += a === "up" ? -1 : 1;
-        if (cursor > last) cursor = SETTINGS; else if (cursor < SETTINGS) cursor = last;
-        drawGuide();
+        const to = cursor + (a === "up" ? -1 : 1);
+        moveTo(to > last ? SETTINGS : to < SETTINGS ? last : to);
       } else tune(cur + (a === "up" ? 1 : -1));
     } else if (a === "chup" || a === "chdown") { toggleGuide(false); tune(cur + (a === "chup" ? 1 : -1)); }
     else if (a === "left" || a === "right") {
       const to = otherGroup(open ? cursor : cur, a === "left" ? -1 : 1, open);
-      if (open) { cursor = to; drawGuide(); } else tune(to);
+      if (open) moveTo(to); else tune(to);
     } else if (a === "ok") {
       if (digits) goDigits();
       else if (open && cursor === SETTINGS) openSettings();
@@ -582,14 +609,21 @@
     return true;
   }
   window.tvKey = act;
+  window.tvKeyUp = release;
 
   const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", PageUp: "chup", PageDown: "chdown", ChannelUp: "chup", ChannelDown: "chdown",
     Enter: "ok", g: "list", s: "settings", Backspace: "back", Escape: "close", f: "full" };
+  let lastStep = 0;
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Enter" && e.target.closest("button")) return; // 초점이 간 버튼은 그대로 눌리게
-    if (act(KEYS[e.key] || e.key)) e.preventDefault();
+    const a = KEYS[e.key] || e.key, moves = /^((ch)?(up|down)|left|right)$/.test(a);
+    // 누르고 있을 때: 움직이는 키만 일정한 간격으로 받고, 밀려 있던 입력은 버립니다
+    if (e.repeat && (!moves || e.timeStamp - lastStep < HOLD_EVERY || performance.now() - e.timeStamp > HOLD_EVERY)) { if (moves) e.preventDefault(); return; }
+    lastStep = e.timeStamp;
+    if (act(a, moves)) e.preventDefault();
   });
+  addEventListener("keyup", release);
   // 유튜브 화면을 누르면 키 입력이 그쪽으로 넘어가므로 잠시 뒤 되찾습니다.
   addEventListener("blur", () => setTimeout(() => {
     if (document.activeElement && document.activeElement.tagName === "IFRAME") { document.activeElement.blur(); window.focus(); }

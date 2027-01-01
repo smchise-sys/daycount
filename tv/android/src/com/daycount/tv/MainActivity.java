@@ -7,9 +7,11 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -26,6 +28,7 @@ public class MainActivity extends Activity {
     /** The page needs an https origin: the YouTube player refuses file:// pages. Never hits the network. */
     private static final String HOST = "appassets.androidplatform.net";
 
+    private final KeyGate gate = new KeyGate();
     private WebView web;
 
     @Override
@@ -108,12 +111,23 @@ public class MainActivity extends Activity {
         }
         String a = action(key);
         if (a == null) return super.dispatchKeyEvent(e);
-        if (down) send(a);
+        if (!down) { if (KeyGate.moves(a)) run("window.tvKeyUp && tvKeyUp()"); }
+        else if (gate.accept(a, e.getRepeatCount() > 0, e.getEventTime(), SystemClock.uptimeMillis())) send(a);
         return true;
     }
 
     private void send(String action) {
-        web.evaluateJavascript("window.tvKey && tvKey('" + action + "')", null);
+        run("window.tvKey && tvKey('" + action + "', " + KeyGate.moves(action) + ")");
+    }
+
+    private void run(String js) {
+        gate.sent();
+        web.evaluateJavascript(js, new ValueCallback<String>() {
+            @Override
+            public void onReceiveValue(String result) {
+                gate.done();
+            }
+        });
     }
 
     private static String action(int k) {
