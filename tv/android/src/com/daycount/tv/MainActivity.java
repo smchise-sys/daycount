@@ -3,12 +3,14 @@ package com.daycount.tv;
 import android.app.Activity;
 import android.app.UiModeManager;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -38,11 +40,23 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         web.setWebViewClient(new Client());
+        web.setWebChromeClient(new BlackPoster());
         setContentView(web);
 
         UiModeManager ui = (UiModeManager) getSystemService(UI_MODE_SERVICE);
         boolean tv = ui != null && ui.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
         web.loadUrl("https://" + HOST + "/index.html?app" + (tv ? "&remote" : ""));
+    }
+
+    /** Until a video has its first frame, WebView fills it with a big grey play icon. Show black instead.
+     *  Returning null would bring the icon back. */
+    private static final class BlackPoster extends WebChromeClient {
+        private final Bitmap black = Bitmap.createBitmap(new int[] {Color.BLACK}, 1, 1, Bitmap.Config.ARGB_8888);
+
+        @Override
+        public Bitmap getDefaultVideoPoster() {
+            return black;
+        }
     }
 
     private final class Client extends WebViewClient {
