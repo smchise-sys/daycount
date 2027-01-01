@@ -128,6 +128,7 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: return "chdown";
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: return "ok";
             case KeyEvent.KEYCODE_LAST_CHANNEL: return "back";
+            case KeyEvent.KEYCODE_MENU: return "settings";
             default: return null;
         }
     }

@@ -33,8 +33,21 @@
 
   let removed = store.json("tv.removed", []);   // 제거한 채널 이름
   let strikes = store.json("tv.strikes", {});   // 이름 → 느렸던 횟수
-  let channels = window.CHANNELS.filter((c) => !removed.includes(c.name));
-  if (!channels.length) { removed = []; channels = window.CHANNELS.slice(); }
+  let off = store.json("tv.off", []);           // 설정에서 꺼 둔 분야
+  let captions = store.get("tv.captions") !== "off"; // 외국어 영상에 한글 자막을 켤지
+  let setCaptions = () => {};                   // 지금 나오는 영상에 바로 적용
+  const shown = () => window.CHANNELS.filter((c) => !removed.includes(c.name) && !off.includes(c.group));
+  let channels = shown();
+  if (!channels.length) { removed = []; off = []; channels = shown(); }
+  // 이 채널의 순번. 꺼졌거나 제거된 채널이면 그다음에 나오는 채널
+  function near(ch) {
+    const all = window.CHANNELS, at = all.indexOf(ch);
+    for (let k = 0; k < all.length; k++) {
+      const i = channels.indexOf(all[(at + k) % all.length]);
+      if (i >= 0) return i;
+    }
+    return 0;
+  }
 
   function osd(no, name, hold) {
     $("osdNo").textContent = no;
@@ -152,14 +165,21 @@
     store.set("tv.strikes", JSON.stringify(strikes));
   }
 
-  function restoreAll() {
+  // 켜고 끈 것을 반영합니다. 보던 채널이 꺼졌으면 다음 채널로 넘어갑니다.
+  function refresh() {
     const now = channels[cur], before = channels[prev];
+    channels = shown();
+    cur = near(now);
+    prev = near(before);
+    if (channels[cur] !== now) { tune(cur); hideBanner(); }
+  }
+
+  function restoreAll() {
     removed = []; strikes = {};
     store.set("tv.removed", "[]");
     store.set("tv.strikes", "{}");
-    channels = window.CHANNELS.slice();
-    cur = cursor = channels.indexOf(now);
-    prev = channels.indexOf(before);
+    refresh();
+    cursor = cur;
     drawGuide();
   }
 
@@ -175,6 +195,7 @@
     stopWatch();
     stop();
     stop = () => {};
+    setCaptions = () => {};
     $("player").replaceChildren();
     $("sound").hidden = true;
     notice("");
@@ -264,7 +285,7 @@
       if (dead) return;
       if (!path) return next();
       const q = new URLSearchParams({ autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin, hl: "ko" });
-      if (ch.sub) { q.set("cc_load_policy", 1); q.set("cc_lang_pref", "ko"); } // 한글 자막 켜기
+      if (sub()) { q.set("cc_load_policy", 1); q.set("cc_lang_pref", "ko"); } // 한글 자막 켜기
       if (inApp) for (const [k, v] of Object.entries({ controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 })) q.set(k, v);
       report("wait");
       frame = document.createElement("iframe");
@@ -338,10 +359,34 @@
     // 자막 선택을 비우면 다음 영상에서도 꺼져 있습니다. 느린 TV에서는 자막 기능이 한참 뒤에 켜지므로,
     // 미리 몇 번 보내 두고 켜졌다는 신호(apiInfoDelivery)가 올 때마다 또 끕니다.
     let hiding = [];
-    const noCaptions = () => send({ event: "command", func: "setOption", args: ["captions", "track", {}] });
+    const sub = () => ch.sub && captions;
+    const noCaptions = () => !sub() && send({ event: "command", func: "setOption", args: ["captions", "track", {}] });
     const hideCaptions = () => {
       hiding.forEach(clearTimeout);
       hiding = [0, 500, 1500, 4000].map((ms) => setTimeout(noCaptions, ms));
+    };
+    // 한글 자막을 켭니다. 한글 자막이 없는 영상이면 다른 자막을 유튜브가 한글로 번역한 것을 씁니다.
+    let tracks = [], fixes = 0; // 이 영상에 있는 자막들, 맞추려고 시도한 횟수
+    const korCaptions = () => {
+      const find = (code) => tracks.find((t) => t.languageCode === code);
+      const from = find("ko") || ["zh-Hans", "zh-CN", "zh", "zh-Hant", "zh-TW", "en"].map(find).find(Boolean) || tracks[0];
+      const track = !from || from.languageCode === "ko" ? { languageCode: "ko" }
+        : { ...from, translationLanguage: { languageCode: "ko", languageName: "한국어" } };
+      send({ event: "command", func: "setOption", args: ["captions", "track", track] });
+    };
+    // 보는 중에 설정에서 자막을 다시 켰을 때. 비워 둔 자막 기능은 다시 불러온 뒤에야 말을 듣습니다.
+    const showCaptions = () => {
+      hiding.forEach(clearTimeout);
+      fixes = 0;
+      send({ event: "command", func: "loadModule", args: ["captions"] });
+      send({ event: "command", func: "setOption", args: ["captions", "reload", true] });
+      hiding = [500, 1500, 3000].map((ms) => setTimeout(korCaptions, ms));
+    };
+    const onCaptions = (cc) => {
+      if (cc.tracklist && cc.tracklist.length) tracks = cc.tracklist;
+      const t = cc.track || {}, lang = (t.translationLanguage || t).languageCode;
+      if (!sub()) { if (lang) noCaptions(); }
+      else if (lang !== "ko" && tracks.length && fixes++ < 5) korCaptions();
     };
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
@@ -376,20 +421,79 @@
       }
       if (ids && picked && m.info) remember(id, m.info.currentTime);
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
-      if (m.event === "onStateChange" && !ch.sub) hideCaptions();
-      const captions = m.event === "apiInfoDelivery" && m.info && m.info.captions;
-      if (captions && captions.track && captions.track.languageCode && !ch.sub) noCaptions();
+      if (m.event === "onStateChange" && !sub()) hideCaptions();
+      if (m.event === "onStateChange" && m.info === -1) { tracks = []; fixes = 0; } // 다음 영상
+      if (m.event === "apiInfoDelivery" && m.info && m.info.captions) onCaptions(m.info.captions);
       if (typeof state === "number") {
         if (state === 1) broken = 0;
         report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
       }
     };
     addEventListener("message", onMessage);
+    setCaptions = () => {
+      if (!ch.sub) return;
+      if (captions) showCaptions(); else hideCaptions();
+    };
     next();
     return () => { dead = true; clearTimeout(reopening); clearTimeout(asking); hiding.forEach(clearTimeout); removeEventListener("message", onMessage); };
   }
 
+  const SETTINGS = -1; // 목록에서 맨 위 "설정" 줄의 순번 (채널은 0부터)
+  let settings = false, spot = 0; // 설정 화면이 열려 있는지, 거기서 고른 줄
+
+  function row(text, selected, onclick, side) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    b.append(text);
+    if (side) { const s = document.createElement("span"); s.textContent = side; b.append(s); }
+    b.classList.toggle("sel", selected);
+    b.onclick = onclick;
+    li.append(b);
+    return li;
+  }
+  const heading = (text) => { const li = document.createElement("li"); li.className = "group"; li.textContent = text; return li; };
+
+  // 설정 화면의 줄들: 자막, 그리고 분야마다 하나
+  const groups = [...new Set(window.CHANNELS.map((c) => c.group))].filter(Boolean);
+  function choose(i) {
+    spot = i;
+    if (!i) {
+      captions = !captions;
+      store.set("tv.captions", captions ? "on" : "off");
+      setCaptions();
+    } else {
+      const g = groups[i - 1], before = off;
+      off = off.includes(g) ? off.filter((x) => x !== g) : [...off, g];
+      if (!shown().length) { off = before; osd("", "분야 하나는 켜 두어야 합니다"); }
+      else { store.set("tv.off", JSON.stringify(off)); refresh(); }
+    }
+    drawGuide();
+  }
+  function drawSettings() {
+    const line = (text, i, on) => {
+      const li = row(text, spot === i, () => choose(i), on ? "켬" : "끔");
+      li.classList.toggle("off", !on);
+      return li;
+    };
+    $("list").replaceChildren(
+      heading("유튜브 자막"), line("외국어 영상의 한글 자막", 0, captions),
+      heading("분야 (끄면 채널을 돌릴 때 건너뜁니다)"),
+      ...groups.map((g, i) => line(`${g} ${window.CHANNELS.filter((c) => c.group === g).length}개`, i + 1, !off.includes(g))));
+  }
+  function openSettings() {
+    if ($("guide").hidden) toggleGuide(true);
+    settings = true;
+    spot = 0;
+    drawGuide();
+  }
+  function closeSettings() { settings = false; cursor = SETTINGS; drawGuide(); }
+
   function drawGuide() {
+    if (settings) drawSettings(); else drawChannels();
+    const sel = $("list").querySelector(".sel");
+    if (sel) sel.scrollIntoView({ block: "center" });
+  }
+  function drawChannels() {
     $("list").replaceChildren(...channels.flatMap((ch, i) => {
       const li = document.createElement("li"), b = document.createElement("button"), no = document.createElement("b");
       b.type = "button";
@@ -399,30 +503,23 @@
       b.onclick = () => { toggleGuide(false); tune(i); };
       li.append(b);
       if (!ch.group || (i && channels[i - 1].group === ch.group)) return [li];
-      const head = document.createElement("li");
-      head.className = "group";
-      head.textContent = ch.group;
-      return [head, li];
+      return [heading(ch.group), li];
     }));
-    if (removed.length) {
-      const li = document.createElement("li"), b = document.createElement("button");
-      b.type = "button";
-      b.textContent = `제거된 채널 ${removed.length}개 되살리기`;
-      b.classList.toggle("sel", cursor === channels.length);
-      b.onclick = restoreAll;
-      li.append(b);
-      $("list").append(li);
-    }
-    $("list").querySelector(".sel").scrollIntoView({ block: "center" });
+    const top = row("설정", cursor === SETTINGS, openSettings, "분야 끄기 · 자막");
+    top.className = "top";
+    $("list").prepend(top);
+    if (removed.length) $("list").append(row(`제거된 채널 ${removed.length}개 되살리기`, cursor === channels.length, restoreAll));
   }
   // 다음(1) 또는 이전(-1) 분야의 첫 채널
-  function otherGroup(from, step) {
+  function otherGroup(from, step, inGuide) {
     const starts = channels.map((_, i) => i).filter((i) => !i || channels[i].group !== channels[i - 1].group);
+    if (inGuide) starts.unshift(SETTINGS); // 목록에서는 설정 줄에도 섭니다
     const here = starts.filter((i) => i <= from).length - 1;
     return starts[(here + step + starts.length) % starts.length];
   }
   function toggleGuide(open = $("guide").hidden) {
     $("guide").hidden = !open;
+    settings = false;
     document.documentElement.classList.toggle("menu", open);
     if (open) { cursor = cur; drawGuide(); }
     if (open) hideBanner();
@@ -441,7 +538,7 @@
     clearTimeout(digitTimer);
     const no = Number(digits), i = channels.findIndex((c) => c.no === no);
     digits = "";
-    if (i < 0) return osd(no, "없는 채널");
+    if (i < 0) return osd(no, window.CHANNELS.some((c) => c.no === no && off.includes(c.group)) ? "꺼 둔 분야" : "없는 채널");
     $("osd").classList.remove("on");
     tune(i);
   }
@@ -452,19 +549,27 @@
     const open = !$("guide").hidden;
     skips = 0;
     if (/^(ch)?(up|down)$/.test(a) && !open) dir = a.endsWith("up") ? 1 : -1;
-    if (/^\d$/.test(a)) digit(a);
+    if (a === "settings" || (a === "0" && open && !digits)) { if (settings) toggleGuide(false); else openSettings(); }
+    else if (/^\d$/.test(a)) digit(a);
+    else if (settings && /^(up|down)$/.test(a)) {
+      spot = (spot + (a === "up" ? -1 : 1) + groups.length + 1) % (groups.length + 1);
+      drawGuide();
+    } else if (settings && !digits && /^(left|right|ok)$/.test(a)) choose(spot);
+    else if (settings && /^(list|close)$/.test(a)) closeSettings();
     else if (a === "up" || a === "down") {
       if (open) { // 목록에서는 눈에 보이는 위아래로 움직입니다
-        const rows = channels.length + (removed.length ? 1 : 0); // 맨 아래는 되살리기
-        cursor = (cursor + (a === "up" ? -1 : 1) + rows) % rows;
+        const last = channels.length - (removed.length ? 0 : 1); // 맨 위는 설정(-1), 맨 아래는 되살리기
+        cursor += a === "up" ? -1 : 1;
+        if (cursor > last) cursor = SETTINGS; else if (cursor < SETTINGS) cursor = last;
         drawGuide();
       } else tune(cur + (a === "up" ? 1 : -1));
     } else if (a === "chup" || a === "chdown") { toggleGuide(false); tune(cur + (a === "chup" ? 1 : -1)); }
     else if (a === "left" || a === "right") {
-      const to = otherGroup(open ? cursor : cur, a === "left" ? -1 : 1);
+      const to = otherGroup(open ? cursor : cur, a === "left" ? -1 : 1, open);
       if (open) { cursor = to; drawGuide(); } else tune(to);
     } else if (a === "ok") {
       if (digits) goDigits();
+      else if (open && cursor === SETTINGS) openSettings();
       else if (open && cursor === channels.length) restoreAll();
       else if (open) { toggleGuide(false); tune(cursor); }
       else if (inApp) showBanner(channels[cur], BANNER_STAY); // 지금 보는 채널 확인
@@ -479,7 +584,7 @@
   window.tvKey = act;
 
   const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", PageUp: "chup", PageDown: "chdown", ChannelUp: "chup", ChannelDown: "chdown",
-    Enter: "ok", g: "list", Backspace: "back", Escape: "close", f: "full" };
+    Enter: "ok", g: "list", s: "settings", Backspace: "back", Escape: "close", f: "full" };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === "Enter" && e.target.closest("button")) return; // 초점이 간 버튼은 그대로 눌리게
@@ -512,7 +617,7 @@
 
   document.documentElement.classList.toggle("app", inApp);
   if (new URLSearchParams(location.search).has("remote")) document.documentElement.classList.add("remote");
-  const last = channels.findIndex((c) => c.name === store.get("tv.last"));
-  cur = prev = Math.max(0, last);
+  const last = window.CHANNELS.find((c) => c.name === store.get("tv.last"));
+  cur = prev = last ? near(last) : 0;
   tune(cur);
 })();

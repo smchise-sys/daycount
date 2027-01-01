@@ -38,6 +38,12 @@ button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
 #list b { width: 2em; text-align: right; color: #6ee7a0; }
 #list .group { padding: 18px 14px 6px; color: #9aa3b8; font-size: 15px; font-weight: 700; }
 #list button.sel { background: #2b3350; }
+/* 맨 위 설정 줄은 목록을 내려도 늘 보입니다 */
+#list .top { position: sticky; top: 0; background: #0d1018; box-shadow: 0 1px #2b3350; }
+#list button span { margin-left: auto; color: #6ee7a0; white-space: nowrap; }
+#list .top span { color: #9aa3b8; font-size: 15px; }
+#list .off button { color: #8a93a8; }
+#list .off span { color: #ff8f8f; }
 /* 리모컨으로 쓰는 TV에서는 화면 버튼을 숨깁니다. */
 .remote #rail { display: none; }
 /* 앱에서는 평소 방송만 보이고, 뒤로가기로 목록을 열었을 때만 버튼이 나옵니다. */
