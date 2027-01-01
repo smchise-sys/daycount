@@ -240,7 +240,9 @@
   function playYoutube(ch) {
     const ways = [];
     let picked = false, broken = 0; // 이어 틀기(list)에서만 씁니다
-    if (ch.list) ways.push(async () => `videoseries?list=${ch.list}&loop=1&`);
+    const ids = Array.isArray(ch.list) && ch.list; // 재생목록 대신 영상을 하나씩 적어 둔 채널
+    if (ids) ways.push(async () => `${ids[0]}?playlist=${ids.join(",")}&loop=1&`); // playlist에 없는 영상은 다시 안 나오므로 첫 영상도 넣습니다
+    else if (ch.list) ways.push(async () => `videoseries?list=${ch.list}&loop=1&`);
     if (ch.src) ways.push(async () => ch.src + "?");
     if (inApp && ch.at) ways.push(async () => {
       const r = await fetch(viaApp(`${YT}/${ch.at}/live`));
@@ -286,7 +288,8 @@
       clearTimeout(reopening);
       if (dead || picked) return;
       if (!starts.length) return next();
-      send({ event: "command", func: "loadPlaylist", args: [{ list: ch.list, listType: "playlist", index: starts.pop() }] });
+      const index = starts.pop();
+      send({ event: "command", func: "loadPlaylist", args: ids ? [ids, index] : [{ list: ch.list, listType: "playlist", index }] });
       reopening = setTimeout(reopen, LIST_REOPEN);
     };
     // 목록에서 재생이 막힌 영상은 건너뜁니다

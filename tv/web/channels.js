@@ -6,11 +6,14 @@
 //   vod(이름, 채널 ID)                 : 공식 유튜브 채널의 최근 영상을 TV처럼 이어서 재생 (쇼츠 제외)
 //   series(이름, 재생목록 ID, 옵션)     : 공식 채널의 재생목록을 이어서 재생.
 //       { sub: true } 는 외국어 영상이라 한글 자막을 켠다는 뜻입니다.
+//   eps(이름, "영상ID 영상ID ...")      : 끝난 드라마의 본편만 1화부터 차례로 재생.
+//       재생목록에 예고편이 섞여 있거나 순서가 거꾸로일 때 씁니다.
 (() => {
   const hls = (name, src) => ({ name, type: "hls", src });
   const yt = (name, at, src, channel) => ({ name, type: "youtube", at, src, channel });
   const vod = (name, channel, opt) => ({ name, type: "youtube", list: "UULF" + channel.slice(2), ...opt });
   const series = (name, list, opt) => ({ name, type: "youtube", list, whole: true, ...opt });
+  const eps = (name, ids) => ({ name, type: "youtube", list: ids.split(" "), whole: true });
   const EBS = (name, id) => hls(name, `https://ebsonair.ebs.co.kr/${id}/familypc1m/playlist.m3u8`);
 
   const groups = {
@@ -353,6 +356,31 @@
       series("픽고 본편", "PL98dl1M6shCFwHRENUpeyIrBw_jEh3TU7"),
       series("리얼:타임:러브 몰아보기", "PLCK3oqD7hdaGVY5aH_4S7TzE7ADE5_qWQ"),
       vod("팡팡스튜디오", "UCJ-ofC67CjMxBRmRIb6s9-w"),
+      eps("에이틴 시즌1", "XwHgjmRoNc4 c9hSEcmQJa8 aqjzhyhfC5Q nP_JrlpiIIs -7vGsE6Hmzc yZeLiJN-3Fw sGv2lcGcVgs SiDXArHH-M4 8FJIStYn7T0 5fTP9sEFtvI FcU1tTAtPzo 8Mx6Qyd8GWE a6TwTkaxxtM BJ1bFKpSBmM c8Us36TxoAc XEAjJRpjTeI PhfTNd-oZo4 yJUgSwnvaxA dfG64hh5LRQ lOfQMB8SD_Q 69tE59Tjz24 SmqclJ7bIok bsLbtmKPGVY FFA4pkbtRxg"),
+      eps("에이틴 시즌2", "1_G7ugz9yQQ nsOu2E3gyU4 2XW55NnySdk P0zzKKXB-Uc B7MBHvb2GAM IJ4Hlu2Zcqs 4tUoub_ne44 60nYLFYTYgg 9ChC6WWSKeU GNV3V0UESYQ GEsTgGXQBvM t3SkMGZZtVE RVmyQ9MGExw VsjZOmIc_KY RkvwKz5KSkA iRDydLIXfrg XyMvkgWKyy0 qXT9v-RrFGU e2FJG5WInaA znmn4tw_7_c"),
+      eps("연애플레이리스트 시즌1·2", "RJo03oYYt2M Ze-_vHXleS4 Da-0WLSllX0 m3N-4o7YVNU GXAFhO4bhOI WT25xBteIrI SkV_fGmyTCY w0qXFfPM9jk 3_7b4xPi_tM 3G2W-rqJOko zE4kZ9SRVYM KErbwBJlVQY pRfmnfztwf4 ZKW_pqdeBmc AChjkK3BmGk T5NZ7zya79A Ik3cxuLNrAs KCq4urbxQDY Vgu2MH3tKA4 K9ulKTdA8_E"),
+      eps("연애플레이리스트 시즌3", "HBmpmFzS7ys zsWeoGPPzEE JQlSZpbOtdY 0ojsPKv-5LQ xTO5WkubrnE wBm4swKG_t4 Tz3Hagf0WMI fWAARrlCHLU 77SgyxTaFKE HbiOrV-b81M hiCIcJuz8ag Wmjwe_H4ngo"),
+      eps("연애플레이리스트 시즌4", "Xh6QFVadWaM EtpiRRIFBlc w4G124IonBM owxzvXRJSjE m1nuuiZAqG8 _psM3sab9vU CJu_zg6_wQc aIvkOJVIe0w 0c0yafTFYU4 1uH5xW_2fxA bbDgOSzTd_E vViNzjWKmbc PNuGLykXyzE DoOZfUPtoRc pXpEwTosMKg ajjDCrGAeus"),
+      eps("트웬티 트웬티", "5nHHGpQrt0o ppVm68mYfyk RXVd6D0FIf0 08a6mCp7xPQ UrZNTZSH7Hs i2nnGf0Jqh4 QjPtC5G-hIE 95tIRRjHdGY ZdTzd_mYn0A kgFpfwiGiSg WcjLMMXbTIg q98UTCve1sA jfMH28J8fj0 pHX5Wz938NA BJTuohXUsuA yk0d94b0DOw 7amYlWi1JOA csqozzEjISE mm4K_4x9tqQ 0gMhnnF197U"),
+      eps("다시 만난 너", "wOvmfyw_ReQ Lbi3wJJdM_o xI9iWwqR8s0 kSt-5J0IZGc C7yjIaxfzJ4 l2S8Yxn7msA q25rLSlvTpw BFUDMt179AE MZ_kPVGRa3M cCmGa-SdDrA mN8jGpfDVhg LQFcrSMb3qg"),
+      eps("열일곱", "ylT-OYKTw4k mrBO65X6BMU PdKhjwcdTik D_D-zt9r27o 7f3NBsb3DpE s4TZ_6LrkIg GeScqolyO8Q auicEUZ2kgc"),
+      eps("소녀의 세계 시즌1", "PsTWEzt1GTw fqkE0egXcMM jjjT9YJLkVQ Xj8b2tjs54c _NyN_GQeKus _qDIMdUx8BI ch5ykZIAsR8 fRaI4ePclAw 3IWNDb4xdzQ F96iJhsZzCo avOaafCKF4I u4FZqZXIR_w"),
+      eps("소녀의 세계 시즌2", "L2NUwBc_dDg uzPgNgOkSJA Vg8RlBacw5I DzY0Cccg78U mVZcBsbxiPY 0B1Q0y9fBJ8 7NPmgH4eUmE JtKJNg3iQdc PkQHVHJ_aAo ToOUXsCoGqM"),
+      eps("언어의 온도", "YhzFgy-XrmU 9w6xI6bP30k wE8ZBHH-1_M suxaPsFiCe0 D3AJIgOaJ5Q QUHEAk2pvls BHvaD8404RM iFw-tHurV9E 2pIN59h88PU -1Gnu1WzH-I TFjw7fm4blM V8UUb3ivPJ0 t_ipH1r9UGI 9BKmIlTEEPE Sa0jrXhUV-0 P2qLDhEwsv4"),
+      eps("트랩", "dFmn2nr2T8U fqiMDlF3UVk chFygBIIL14 AjBQ8lvcZOM HoX2dq3flsw lJ2GpfZ3LXs t189RqIhw0Y 448wJVpOe88 DllR-VkTukc O08Dp3kUb0Q NwvLMnbRXMo OYMltU02dt0"),
+      eps("필수연애교양", "VBBHcLeFDm8 3iftlJi0mG4 Fh5hfcI1qzo O6VENf-9t3A slm2B2KWhMU ZGxH_QNXYW8 9XQEMOPNXJI m5kgZs20Wt4 jmLRH96t8uU V6c3egBrJ_Y 86LV8m3uDV0 7vEtZ2zldUY VvJNc8jK9Hw 6pugHTrBVi8 VlvdHeEkklg G0svgr8iCTw"),
+      eps("통통한 연애 시즌2", "4IATtTMc-18 dFk3Zoiz7R0 VLLkZC1iP6A suUlUd29Cn0 hgM0xIfb0r0 nGXn4K5Fhcs ce5AzKKHs1Y QDa5BwxA_dA ywUn_H17EGQ -cInpsi4ubQ"),
+      eps("좀 예민해도 괜찮아 2020", "LJP7FZMlSRg gRHU0uKF6-Q wvpIT77vvsg yiiQItum3j4 wSOdKz_x-8M p07rLPpboJw 1zqera2z1g0 ZwPBPydZeAo"),
+      eps("오늘부터 계약연애", "LR3wNlH__W4 _GHDOlxG-rk kusAgtqJIx0 TLSbyeKnwN4 Oc6liC5i5vM bnPrOSEoDmM 54K5PXdCwoY EGSyFalkzf0 it6uHDyzukg KomJ2cAr5hA hmK7c5OSpgs WRa4ToTMn6s KsAPnaFsaKo 882haWNiISM P8P9pNeVgLM"),
+      eps("7일만 로맨스", "WvQmPZpHx_8 CUvO2kEXiYw 5_RxQ-mNrj8 52mpX-Q6uBw NyGBrZcEVEI oWbGM5JPxXw 0jj6csb71qc qlEiNQ-Yr0c Et4in7nSyec 0NhUYySQLek"),
+      eps("회사 가기 싫어", "QhbMW_apWeg c9XVX3DURGY NoVGYtBNZKs BRYJHeAGRDg yanUrmfJXo0 Mp1MSZZk7LA 7khsrnLCcxo L5JCJRaId00 7266N9s7HPk 0SJQSss-P9k 1r3txTUYsyM RlmD-GhFq3c S6m0pyaMNsE WGcJZm52Wfo jdssZFThhb4 JTLOyjgXgV0 N4UweWLwlJA Z53YusGk5Pc m342w8apYGE y2kVqErlc-E P9CCDr4EoMU M8mzRjKVpag nHnPeGrPQEo WPZ-HxUt3FY soDxAYtHVxo PvfWS6DpzEk 0ayEU5lLscU UQA6YPgyxz4 hLGsAcR5ixo V_z61NjPhM4 CAn-yD2LTXY batfPdMHAQM 3rKI2G9B2ps OmV-YEoTQ_Y tIOpZ-MGG6s 69A-oMAZXKk"),
+      eps("조아서 구독중", "regg0ullLHE RlDtAq9m_Z8 VMneRM4eZ5g RL60aDdHTF4 _TkX3IKupnw odhoNbkt8_I aPRbcKRHw_E -IGgzMcHQLQ oikQrruuQfg tBRNbrCmNBs D1ZZ_4UpyOI DaIoN2ii63w WHUD2QYaAH0 TPiA39udYHI"),
+      eps("빛나는 나라", "AFVcRU8oN6I 3a57n_UrlF0 vSsRPLdkTy0 EHKVIpmMtzQ RB4MM1LYYw0 FcyTNrgpk7Y PGZMQ6yiZE0 nN2RViZ_Ubk lqbeeSsWFyQ Pds3cZhAXaY RQi_QKhWyeE XMUf4GdBojk"),
+      eps("리플레이", "Fxp4_n1f-vg cz_rM7pEttY _MeRd-fpmpE _V1nnemMHA8 FsMDy6TTkzk FaRAJCckRuA HwuGlO6X7I4 H2YHkKQfkKM sX2Z7Ck-aU8 ZAgPolxjwS8"),
+      eps("오, 여정", "Ld7Y3I_tsFg ac28UxOHZWU nZ9Cwzxy8uo kOsmG1yGO80 WgcRP_tT_l0 A1LM4y8ZYTQ BQ1HMLBBvRk 3TXKXCTL-uI 1HFkJjhBj3Q 3gaL9en5eNU"),
+      eps("시트콤 하우스", "0tZ8mS9sWU4 20CAO-hDa5I PQCdMuaVRDo pY647JhVcbY KkFYxD4cwe8 naljwa3MquU 3GRDOLp1-PE 7UjjTPBNkfQ tKuTOBEgBFc GRLvuZG3YSw okzwKa1UadM nbRrgIsU_t0 hen7d-T2ObM WJU78zX-vGk kNgX04AhOFg VyXaq-YgCzQ FR1ehI-0OZA yd9zXqxfc6M tKRYPSYEAlY l4Yz85qJic8"),
+      series("72초 드라마 몰아보기", "PL2qcAt782qbJmdjMosnzDleQNLOmFI5Mb"),
+      series("뮤드 드라마 몰아보기", "PL7C2B328-hBnucWZRqv1Y-6omENkHSV7U"),
     ],
   };
 
