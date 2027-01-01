@@ -8,7 +8,8 @@
   const YT = "https://www.youtube.com";
   const YT_WIDTH = 3840;       // 유튜브는 플레이어 크기(실제 픽셀)에 맞춰 화질을 고릅니다
   const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
-  const LIST_ERRORS = 5;
+  const LIST_ERRORS = 8;
+  const LIST_REOPEN = 1500;    // ms
 
   // 느린 채널 거르기 (앱에서만)
   const WAIT_LIMIT = 15;       // 기다린 시간이 모두 합쳐 이만큼(초)이면 느린 채널로 보고 다음으로
@@ -243,7 +244,8 @@
       const path = await way().catch(() => null);
       if (dead) return;
       if (!path) return next();
-      const q = new URLSearchParams({ autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin });
+      const q = new URLSearchParams({ autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin, hl: "ko" });
+      if (ch.sub) { q.set("cc_load_policy", 1); q.set("cc_lang_pref", "ko"); } // 한글 자막 켜기
       if (inApp) for (const [k, v] of Object.entries({ controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 })) q.set(k, v);
       report("wait");
       frame = document.createElement("iframe");
@@ -261,17 +263,37 @@
       fitFrame(frame);
       $("player").append(frame);
     };
+    // 첫 영상이 막혀 있으면 (연령 제한 등) 목록 자체가 안 열리므로 다른 순번부터 다시 엽니다.
+    // 그 순번도 막혀 있으면 플레이어가 오류도 없이 멈추므로, 열릴 때까지 다른 번호를 차례로 시도합니다.
+    const starts = [1, 2, 3, 4, 5, 6, 7, 8, 9].sort(() => Math.random() - 0.5);
+    let reopening = 0;
+    const reopen = () => {
+      clearTimeout(reopening);
+      if (dead || picked) return;
+      if (!starts.length) return next();
+      send({ event: "command", func: "loadPlaylist", args: [{ list: ch.list, listType: "playlist", index: starts.pop() }] });
+      reopening = setTimeout(reopen, LIST_REOPEN);
+    };
+    // 목록에서 재생이 막힌 영상은 건너뜁니다
+    let skipped = null;
+    const skipVideo = () => ++broken > LIST_ERRORS ? next() : send({ event: "command", func: "nextVideo", args: [] });
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.event === "onError") {
-        // 목록에서 재생이 막힌 영상은 건너뜁니다
-        if (ch.list && ++broken <= LIST_ERRORS) return send({ event: "command", func: "nextVideo", args: [] });
-        return next();
+        if (!ch.list) return next();
+        return picked ? skipVideo() : reopen();
       }
-      if (ch.list && !picked && m.event === "initialDelivery") {
-        picked = true; // 틀 때마다 최근 영상 가운데 아무거나 하나부터
-        const count = Math.min(LIST_RECENT, (m.info && m.info.playlist || []).length);
+      // 연령 제한 영상은 onError 없이 멈추고 여기에만 표시됩니다
+      const video = m.info && m.info.videoData;
+      if (ch.list && picked && video && video.errorCode && video.video_id !== skipped) {
+        skipped = video.video_id;
+        return skipVideo();
+      }
+      const videos = ch.list && !picked && m.info && m.info.playlist;
+      if (videos && videos.length) {
+        picked = true; // 틀 때마다 최근 영상(재생목록이면 전체) 가운데 아무거나 하나부터
+        const count = Math.min(ch.whole ? Infinity : LIST_RECENT, videos.length);
         if (count > 1) send({ event: "command", func: "playVideoAt", args: [Math.floor(Math.random() * count)] });
       }
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
@@ -282,7 +304,7 @@
     };
     addEventListener("message", onMessage);
     next();
-    return () => { dead = true; removeEventListener("message", onMessage); };
+    return () => { dead = true; clearTimeout(reopening); removeEventListener("message", onMessage); };
   }
 
   function drawGuide() {

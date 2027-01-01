@@ -4,10 +4,13 @@
 //       영상 ID가 없거나 끝난 방송이면 앱이 그 계정에서 지금 하는 라이브를 찾습니다.
 //       채널 ID(UC...)는 브라우저에서 영상 ID 없이 라이브를 열 때만 씁니다.
 //   vod(이름, 채널 ID)                 : 공식 유튜브 채널의 최근 영상을 TV처럼 이어서 재생 (쇼츠 제외)
+//   series(이름, 재생목록 ID, 옵션)     : 공식 채널의 재생목록을 이어서 재생.
+//       { sub: true } 는 외국어 영상이라 한글 자막을 켠다는 뜻입니다.
 (() => {
   const hls = (name, src) => ({ name, type: "hls", src });
   const yt = (name, at, src, channel) => ({ name, type: "youtube", at, src, channel });
   const vod = (name, channel) => ({ name, type: "youtube", list: "UULF" + channel.slice(2) });
+  const series = (name, list, opt) => ({ name, type: "youtube", list, whole: true, ...opt });
   const EBS = (name, id) => hls(name, `https://ebsonair.ebs.co.kr/${id}/familypc1m/playlist.m3u8`);
 
   const groups = {
@@ -274,6 +277,47 @@
       yt("홍대 거리", "@hongdaelive", "XoSWz6DyN-8"),
       yt("서울 철도", "@SeoulRailLive", "-7-F0SjHDYU"),
       yt("대구경북 시티라이브", "@tbc8news", "6BN5s0ue9wA"),
+    ],
+    "요리": [
+      vod("한국맛집K (KBS)", "UCkW3qWVwgkI7mL0eFPVOlPA"),
+      vod("알토란 집밥 레시피", "UCf3956PKvZ5H0Ul6vABDo4A"),
+      series("EBS 최고의 요리비결", "PLiu_OJW1NDHleuwWGf9G0bU0CzrxTOtT8"),
+      vod("김대석 셰프TV", "UC1g9JaEVLOFGhH8hpaK--Jg"),
+      vod("셰프 안성재", "UCZffS3HZmQz18zuCWStcfSA"),
+      vod("셰프 이원일", "UCDkgqnnsqu3yZFlyoF1J-3g"),
+      vod("윤이련 50년 요리비결", "UCL01un1rw1MU3wj7-oEELQQ"),
+      vod("취미로 요리하는 남자", "UCyozK5OFN5lDrwim5wqQnLA"),
+      vod("은수저", "UC_BVJYxQxN5jberGxAFDlyg"),
+      vod("양희경의 딴집밥", "UCfxSyqDWlIY4eyBPW64lZ5w"),
+      vod("전국집밥자랑", "UCY60BF0M8RkXvmMQeKp2PSg"),
+      vod("영자씨의 부엌", "UC2gasvQVxOdRht9ykwhxwjw"),
+    ],
+    "영화": [
+      series("한국영화 (스밍스)", "PLVsJ-t1ybge8"),
+      series("한국고전영화", "UULFvH6u_Qzn5RQdz9W198umDw"),
+      series("안성기 추모전", "PL28d5JImIlH5KvTpdqRhuIFZJ3h7TQLCf"),
+      series("중국영화 (한글자막)", "UULFk7pMgsgMvvyIb1f0khc89A", { sub: true }),
+      series("중국 범죄영화 (한글자막)", "PL27I0Q5h3rnkZ7XvX_vcIZ_7ryiN3aBea", { sub: true }),
+      series("중국 스릴러 (한글자막)", "PLGBR3gF_iqqI", { sub: true }),
+      vod("지무비 (영화 소개)", "UCaHGOzOyeYzLQeKsVkfLEGA"),
+      vod("김시선 (영화 소개)", "UC79hJz6y1EEiIkwfHOuWC4w"),
+      vod("고몽 (영화 소개)", "UCpcft4FJXgUjnxWoQYsl7Ug"),
+    ],
+    "애니": [
+      vod("안녕 자두야", "UC69Y0mcIX3SbDkVxSoLUUNA"),
+      series("신비아파트 고스트볼X", "PLxw_Ysdh2Vgr5BbCNV2eI3VqZEA2E9Pgz"),
+      vod("브레드이발소", "UCKBt6VowYGmBpXFf3rVhaQA"),
+      series("검정고무신", "PL7x5ir47A33AYHIlr0XtHYZgWhAj81zqa"),
+      series("KBS 만화동산 (둘리·영심이)", "PLN47-pAnbHKRLQU0vOiu01ZmrwfVEAKi0"),
+      series("한국 극장판 만화영화", "PL_hWxvgDumRGe7sD5Vl-QIc9lh35aWDh6"),
+      series("어드벤처 타임", "PLP1_7_sCyhIT2Z4gd7ZzSml8sdHZtdYBd"),
+      series("위 베어 베어스", "PLP1_7_sCyhIR2ROmW0lIdgAYUvlmBA91U"),
+      series("벤10 옴니버스", "PLP1_7_sCyhITCJdhHszbkTK9ig1jo_v2g"),
+      series("파워퍼프걸", "PLP1_7_sCyhIR-8dLMkgSsnVrmTgjCK-kF"),
+      vod("개구쟁이 스머프", "UCbKMTw6DI6dFolZVPy1PCOg"),
+      series("포켓몬 새벽빛의 날개", "PLi-MwfPpkXIJuO4fjl-IsdXNLgWvsPOOz"),
+      series("포켓몬 에볼루션즈", "PLi-MwfPpkXIIGrHPuiH7b3jaVa4wPWbs3"),
+      vod("장삐쭈", "UChbE5OZQ6dRHECsX0tEPEZQ"),
     ],
   };
 
