@@ -6,6 +6,7 @@
   const DIGIT_WAIT = 1500;
   const RETRIES = 3;
   const YT = "https://www.youtube.com";
+  const YT_WIDTH = 3840;       // 유튜브는 플레이어 크기(실제 픽셀)에 맞춰 화질을 고릅니다
   const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
   const LIST_ERRORS = 5;
 
@@ -187,7 +188,11 @@
       if (hls) hls.destroy();
       hls = null;
       if (window.Hls && Hls.isSupported()) {
-        hls = new Hls(inApp ? { loader: AppLoader } : {});
+        hls = new Hls({
+          // 가장 높은 화질로 시작하고, 인터넷이 못 따라갈 때만 낮춥니다
+          startLevel: -1, testBandwidth: false, abrEwmaDefaultEstimate: 50e6, abrBandWidthUpFactor: 0.9,
+          ...(inApp && { loader: AppLoader }),
+        });
         hls.on(Hls.Events.MANIFEST_PARSED, start);
         hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(d.response && d.response.code); });
         hls.loadSource(ch.src);
@@ -203,6 +208,15 @@
     load();
     return () => { dead = true; clearTimeout(timer); if (hls) hls.destroy(); video.removeAttribute("src"); video.load(); };
   }
+
+  // 플레이어를 4K 크기로 만들고 화면에 맞게 줄여 보여 줍니다. 그래야 유튜브가 최고 화질을 줍니다.
+  function fitFrame(frame) {
+    const w = $("player").clientWidth, h = $("player").clientHeight;
+    const k = Math.max(1, YT_WIDTH / (w * (window.devicePixelRatio || 1)));
+    Object.assign(frame.style, { right: "auto", bottom: "auto", width: w * k + "px", height: h * k + "px",
+      transformOrigin: "0 0", transform: `scale(${1 / k})` });
+  }
+  addEventListener("resize", () => { const f = $("player").querySelector("iframe"); if (f) fitFrame(f); });
 
   // 공식 유튜브 라이브를 유튜브 플레이어로 재생합니다. 안 되면 다음 방법으로 넘어갑니다:
   // 정해 둔 영상 → 그 계정에서 지금 하는 라이브(앱) → 채널 ID로 여는 라이브
@@ -244,6 +258,7 @@
           send({ event: "command", func: "playVideo", args: [] });
         });
       });
+      fitFrame(frame);
       $("player").append(frame);
     };
     const onMessage = (e) => {
@@ -305,6 +320,7 @@
   function toggleGuide(open = $("guide").hidden) {
     $("guide").hidden = !open;
     document.documentElement.classList.toggle("menu", open);
+    dispatchEvent(new Event("resize")); // 버튼이 나오고 들어가면 화면 크기가 바뀝니다
     if (open) { cursor = cur; drawGuide(); }
     if (inApp && open) osd(channels[cur].no, channels[cur].name, true);
     else if (inApp && !digits) $("osd").classList.remove("on");
