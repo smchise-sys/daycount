@@ -336,6 +336,23 @@
       vod("숏챠", "UCpwX-0b215jBgu7EHJwDtWA"),
       vod("콬TV 웹드라마", "UCybPxZoFDPR1qbN04daAc2g"),
       vod("대건단극 (한글자막)", "UCaTfc954X2uQ8oVpqHR8j1Q", { sub: true }),
+      vod("올웨이즈", "UCZWdP_jPBeBenn0a6p9gPvA"),
+      vod("펄스픽", "UCiYwqOTfb2OnF1LGeCiOlww"),
+      // 여기부터는 소개글에 사용 허가를 밝힌 채널 (아이치이는 공식)
+      vod("숏폼 드라마 (한국어 더빙)", "UCqw3Uw3XJHelioJyrgXOxqg"),
+      vod("액션 숏드라마 (한국어 더빙)", "UCeV44-N2vFsCi3GWcsk-6fA"),
+      vod("캔디 숏드라마 (한국어 더빙)", "UCMRMANmO3mbZvGp4Dd9Sa7A"),
+      vod("첫눈 숏드라마 (한국어 더빙)", "UC8AdZaRd-Mj7iFdtW0Mt3vA"),
+      vod("아이치이 숏 (한글자막)", "UCveGI-zV3j9LtHhrL-X-aNg", { sub: true }),
+      vod("홍핑궈 (한글자막)", "UCM9EnPH8sV_51fw5_wLGSMQ"), // 자막이 영상 안에 들어 있다고 소개
+      vod("쾌락극장 (한글자막)", "UCaUZsQ1LqKzsx4iFfeZW26g", { sub: true }),
+      vod("등자극장 (한글자막)", "UCCAauVdyVgPOT_7yEumW8OQ", { sub: true }),
+    ],
+    "웹드라마": [
+      series("짧은대본 몰아보기", "PLcaCoeQoNHj_cU3o3RKOM-fqQ8VF1mQJG"),
+      series("픽고 본편", "PL98dl1M6shCFwHRENUpeyIrBw_jEh3TU7"),
+      series("리얼:타임:러브 몰아보기", "PLCK3oqD7hdaGVY5aH_4S7TzE7ADE5_qWQ"),
+      vod("팡팡스튜디오", "UCJ-ofC67CjMxBRmRIb6s9-w"),
     ],
   };
 
