@@ -1,12 +1,20 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const channels = window.CHANNELS;
   const inApp = new URLSearchParams(location.search).has("app"); // 안드로이드 앱: 소리 자동재생 허용
   const TUNE_DELAY = 250;      // 채널을 연달아 넘길 때는 멈춘 채널만 재생
   const DIGIT_WAIT = 1500;
   const RETRIES = 3;
   const YT = "https://www.youtube.com";
+
+  // 느린 채널 거르기 (앱에서만)
+  const WAIT_LIMIT = 15;       // 기다린 시간이 모두 합쳐 이만큼(초)이면 느린 채널로 보고 다음으로
+  const IDLE_WEIGHT = 0.4;     // 유튜브의 "시작 전" 상태는 앞 광고일 수도 있어 천천히 셉니다
+  const PLAYED_OK = 5;         // 이만큼(초) 이어서 나오면 정상
+  const SMOOTH = 60;           // 이만큼(초) 안 끊기면 그동안 기다린 시간을 잊음
+  const STRIKES = 2;           // 이만큼 걸리면 목록에서 제거
+  const MAX_SKIPS = 5;         // 연달아 이만큼 안 나오면 채널이 아니라 인터넷 문제로 봄
+  const OFFLINE_RETRY = 15000;
 
   let cur = 0, prev = 0, stop = () => {}, tuneTimer, osdTimer, digitTimer, digits = "", cursor = 0;
   let soundOn = inApp;
@@ -14,7 +22,13 @@
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장 불가 환경 */ } },
+    json(k, empty) { try { return JSON.parse(this.get(k)) || empty; } catch { return empty; } },
   };
+
+  let removed = store.json("tv.removed", []);   // 제거한 채널 이름
+  let strikes = store.json("tv.strikes", {});   // 이름 → 느렸던 횟수
+  let channels = window.CHANNELS.filter((c) => !removed.includes(c.name));
+  if (!channels.length) { removed = []; channels = window.CHANNELS.slice(); }
 
   function osd(no, name, hold) {
     $("osdNo").textContent = no;
@@ -47,6 +61,80 @@
     }
   }
 
+  let watch = null, pending = null, skips = 0, dir = 1;
+
+  // 재생 상태: "play" 나오는 중, "wait" 기다리는 중, "idle" 시작 전
+  const report = (state) => { if (watch) watch.state = state; };
+
+  function startWatch(ch) {
+    if (!inApp) return;
+    watch = { ch, state: "wait", waited: 0, smooth: 0 };
+    watch.timer = setInterval(() => {
+      const w = watch;
+      if (document.hidden) return;
+      if (w.state === "play") {
+        w.smooth++;
+        if (w.smooth === PLAYED_OK) {
+          skips = 0;
+          // 다른 채널은 잘 나오니, 앞 채널이 느렸던 것은 인터넷 탓이 아닙니다
+          if (pending && pending !== ch) strike(pending);
+          pending = null;
+        }
+        if (w.smooth >= SMOOTH) w.waited = 0;
+      } else {
+        w.smooth = 0;
+        w.waited += w.state === "idle" ? IDLE_WEIGHT : 1;
+        if (w.waited >= WAIT_LIMIT) giveUp(false);
+      }
+    }, 1000);
+  }
+  function stopWatch() { if (watch) clearInterval(watch.timer); watch = null; }
+
+  // 지금 채널을 포기하고 다음으로. sure: 방송사나 유튜브가 직접 "없음"이라고 답한 경우
+  function giveUp(sure) {
+    if (!watch) return;
+    const ch = watch.ch, back = channels[prev];
+    stopWatch();
+    if (++skips > MAX_SKIPS) {
+      stop();
+      stop = () => {};
+      notice("방송을 받을 수 없습니다.\n인터넷 연결을 확인해 주세요.");
+      clearTimeout(tuneTimer);
+      tuneTimer = setTimeout(() => { skips = 0; tune(cur); }, OFFLINE_RETRY);
+      return;
+    }
+    const next = channels[(cur + dir + channels.length) % channels.length];
+    if (sure) strike(ch); else pending = ch;
+    tune(channels.indexOf(next));
+    prev = Math.max(0, channels.indexOf(back)); // "이전 채널"은 직접 보던 채널로
+  }
+
+  function strike(ch) {
+    strikes[ch.name] = (strikes[ch.name] || 0) + 1;
+    const i = channels.indexOf(ch);
+    if (strikes[ch.name] >= STRIKES && i >= 0 && channels.length > 1) {
+      delete strikes[ch.name];
+      removed.push(ch.name);
+      store.set("tv.removed", JSON.stringify(removed));
+      channels.splice(i, 1);
+      const shift = (n) => Math.min(n > i ? n - 1 : n, channels.length - 1);
+      cur = shift(cur); prev = shift(prev); cursor = shift(cursor);
+      if (!$("guide").hidden) drawGuide();
+    }
+    store.set("tv.strikes", JSON.stringify(strikes));
+  }
+
+  function restoreAll() {
+    const now = channels[cur], before = channels[prev];
+    removed = []; strikes = {};
+    store.set("tv.removed", "[]");
+    store.set("tv.strikes", "{}");
+    channels = window.CHANNELS.slice();
+    cur = cursor = channels.indexOf(now);
+    prev = channels.indexOf(before);
+    drawGuide();
+  }
+
   function tune(i) {
     i = (i + channels.length) % channels.length;
     if (i !== cur) prev = cur;
@@ -54,14 +142,15 @@
     const ch = channels[i];
     store.set("tv.last", ch.name); // 번호는 편성표가 바뀌면 달라집니다
     $("railNo").textContent = "CH " + ch.no;
-    osd(ch.no, ch.name);
+    if (!inApp) osd(ch.no, ch.name); // 앱에서는 뒤로가기를 눌렀을 때만 화면에 표시합니다
+    stopWatch();
     stop();
     stop = () => {};
     $("player").replaceChildren();
     $("sound").hidden = true;
     notice("");
     clearTimeout(tuneTimer);
-    tuneTimer = setTimeout(() => { stop = (ch.type === "hls" ? playHls : playYoutube)(ch); }, TUNE_DELAY);
+    tuneTimer = setTimeout(() => { startWatch(ch); stop = (ch.type === "hls" ? playHls : playYoutube)(ch); }, TUNE_DELAY);
   }
 
   function showSoundButton(unmute) {
@@ -85,9 +174,11 @@
       }
       if (!dead && video.muted) showSoundButton(() => { video.muted = false; });
     };
-    const fail = () => {
+    const fail = (status) => {
       if (dead) return;
+      report("wait");
       if (tries++ < RETRIES) { clearTimeout(timer); timer = setTimeout(load, 1000 * tries); }
+      else if (inApp) giveUp(status >= 400 && status !== 502); // 502는 앱이 서버에 닿지 못했다는 뜻
       else notice(`${ch.name}\n지금은 방송을 받을 수 없습니다.`);
     };
     const load = () => {
@@ -96,7 +187,7 @@
       if (window.Hls && Hls.isSupported()) {
         hls = new Hls(inApp ? { loader: AppLoader } : {});
         hls.on(Hls.Events.MANIFEST_PARSED, start);
-        hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(); });
+        hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal) fail(d.response && d.response.code); });
         hls.loadSource(ch.src);
         hls.attachMedia(video);
       } else {
@@ -104,7 +195,8 @@
         start();
       }
     };
-    video.addEventListener("playing", () => { tries = 0; notice(""); });
+    video.addEventListener("playing", () => { tries = 0; notice(""); report("play"); });
+    video.addEventListener("waiting", () => report("wait"));
     video.addEventListener("error", () => { if (!hls) fail(); });
     load();
     return () => { dead = true; clearTimeout(timer); if (hls) hls.destroy(); video.removeAttribute("src"); video.load(); };
@@ -128,17 +220,21 @@
       if (frame) frame.remove();
       frame = null;
       const way = ways.shift();
+      if (!way && inApp) return giveUp(true);
       if (!way) return notice(`${ch.name}\n지금은 라이브 방송이 없거나 재생할 수 없습니다.`);
       const path = await way().catch(() => null);
       if (dead) return;
       if (!path) return next();
       const q = new URLSearchParams({ autoplay: 1, mute: soundOn ? 0 : 1, playsinline: 1, enablejsapi: 1, origin: location.origin });
+      if (inApp) for (const [k, v] of Object.entries({ controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3 })) q.set(k, v);
+      report("wait");
       frame = document.createElement("iframe");
       frame.src = `${YT}/embed/${path}${q}`;
       frame.allow = "autoplay; encrypted-media; fullscreen; picture-in-picture";
       frame.title = ch.name;
       frame.addEventListener("load", () => {
         send({ event: "listening", id: 1, channel: "widget" });
+        send({ event: "command", func: "addEventListener", args: ["onStateChange"] });
         if (!soundOn) showSoundButton(() => {
           send({ event: "command", func: "unMute", args: [] });
           send({ event: "command", func: "playVideo", args: [] });
@@ -149,7 +245,9 @@
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.event === "onError") next();
+      if (m.event === "onError") return next();
+      const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
+      if (typeof state === "number") report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
     };
     addEventListener("message", onMessage);
     next();
@@ -171,6 +269,15 @@
       head.textContent = ch.group;
       return [head, li];
     }));
+    if (removed.length) {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button";
+      b.textContent = `제거된 채널 ${removed.length}개 되살리기`;
+      b.classList.toggle("sel", cursor === channels.length);
+      b.onclick = restoreAll;
+      li.append(b);
+      $("list").append(li);
+    }
     $("list").querySelector(".sel").scrollIntoView({ block: "center" });
   }
   // 다음(1) 또는 이전(-1) 분야의 첫 채널
@@ -181,7 +288,10 @@
   }
   function toggleGuide(open = $("guide").hidden) {
     $("guide").hidden = !open;
+    document.documentElement.classList.toggle("menu", open);
     if (open) { cursor = cur; drawGuide(); }
+    if (inApp && open) osd(channels[cur].no, channels[cur].name, true);
+    else if (inApp && !digits) $("osd").classList.remove("on");
   }
 
   function digit(d) {
@@ -194,17 +304,22 @@
     clearTimeout(digitTimer);
     const no = Number(digits), i = channels.findIndex((c) => c.no === no);
     digits = "";
-    if (i < 0) osd(no, "없는 채널"); else tune(i);
+    if (i < 0) return osd(no, "없는 채널");
+    $("osd").classList.remove("on");
+    tune(i);
   }
 
   // 모든 조작이 모이는 곳. 안드로이드 앱의 리모컨 키도 window.tvKey로 들어옵니다.
   // 처리했으면 true (뒤로가기가 false면 앱을 닫습니다).
   function act(a) {
     const open = !$("guide").hidden;
+    skips = 0;
+    if (/^(ch)?(up|down)$/.test(a) && !open) dir = a.endsWith("up") ? 1 : -1;
     if (/^\d$/.test(a)) digit(a);
     else if (a === "up" || a === "down") {
       if (open) { // 목록에서는 눈에 보이는 위아래로 움직입니다
-        cursor = (cursor + (a === "up" ? -1 : 1) + channels.length) % channels.length;
+        const rows = channels.length + (removed.length ? 1 : 0); // 맨 아래는 되살리기
+        cursor = (cursor + (a === "up" ? -1 : 1) + rows) % rows;
         drawGuide();
       } else tune(cur + (a === "up" ? 1 : -1));
     } else if (a === "chup" || a === "chdown") { toggleGuide(false); tune(cur + (a === "chup" ? 1 : -1)); }
@@ -213,8 +328,9 @@
       if (open) { cursor = to; drawGuide(); } else tune(to);
     } else if (a === "ok") {
       if (digits) goDigits();
+      else if (open && cursor === channels.length) restoreAll();
       else if (open) { toggleGuide(false); tune(cursor); }
-      else toggleGuide(true);
+      else if (!inApp) toggleGuide(true);
     } else if (a === "list") toggleGuide();
     else if (a === "back") tune(prev);
     else if (a === "close") { if (!open) return false; toggleGuide(false); }
@@ -253,6 +369,10 @@
     if (Math.abs(dy) > 60) act(dy < 0 ? "chup" : "chdown");
   }, { passive: true });
 
+  // 홈 화면에 다녀오면 밀린 방송 대신 지금 방송을 새로 받습니다
+  if (inApp) document.addEventListener("visibilitychange", () => { if (!document.hidden) tune(cur); });
+
+  document.documentElement.classList.toggle("app", inApp);
   if (new URLSearchParams(location.search).has("remote")) document.documentElement.classList.add("remote");
   const last = channels.findIndex((c) => c.name === store.get("tv.last"));
   cur = prev = Math.max(0, last);

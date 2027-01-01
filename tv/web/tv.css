@@ -27,9 +27,12 @@ button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
 #list button.sel { background: #2b3350; }
 /* 리모컨으로 쓰는 TV에서는 화면 버튼을 숨깁니다. */
 .remote #rail { display: none; }
+/* 앱에서는 평소 방송만 보이고, 뒤로가기로 목록을 열었을 때만 버튼이 나옵니다. */
+.app:not(.menu) #rail { display: none; }
 @media (orientation: portrait) {
   #tv { flex-direction: column; }
   #screen { flex: none; width: 100%; aspect-ratio: 16 / 9; }
+  .app:not(.menu) #screen { flex: 1; aspect-ratio: auto; }
   #rail { flex: 1; width: 100%; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 14px; padding: 24px; }
   #rail button { min-height: 84px; font-size: 20px; }
   #railNo { grid-column: 1 / -1; grid-row: 1; font-size: 28px; }

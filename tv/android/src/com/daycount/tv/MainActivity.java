@@ -9,7 +9,6 @@ import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.ValueCallback;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -82,20 +81,25 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Handled here, not in the page, because a focused player iframe would swallow the keys. */
+    /** Back shows or hides the channel list; holding it leaves the app.
+     *  Handled here, not in the page, because a focused player iframe would swallow the keys. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
-        final String a = action(e.getKeyCode());
-        if (a == null) return super.dispatchKeyEvent(e);
-        if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            web.evaluateJavascript("window.tvKey ? tvKey('" + a + "') : false", new ValueCallback<String>() {
-                @Override
-                public void onReceiveValue(String result) {
-                    if ("close".equals(a) && !"true".equals(result)) finish();
-                }
-            });
+        int key = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        if (key == KeyEvent.KEYCODE_BACK) {
+            if (down && e.getRepeatCount() == 0) send("list");
+            else if (down && e.isLongPress()) finish();
+            return true;
         }
+        String a = action(key);
+        if (a == null) return super.dispatchKeyEvent(e);
+        if (down) send(a);
         return true;
+    }
+
+    private void send(String action) {
+        web.evaluateJavascript("window.tvKey && tvKey('" + action + "')", null);
     }
 
     private static String action(int k) {
@@ -110,8 +114,6 @@ public class MainActivity extends Activity {
             case KeyEvent.KEYCODE_CHANNEL_DOWN: case KeyEvent.KEYCODE_PAGE_DOWN: return "chdown";
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: return "ok";
             case KeyEvent.KEYCODE_LAST_CHANNEL: return "back";
-            case KeyEvent.KEYCODE_GUIDE: case KeyEvent.KEYCODE_MENU: return "list";
-            case KeyEvent.KEYCODE_BACK: return "close";
             default: return null;
         }
     }
