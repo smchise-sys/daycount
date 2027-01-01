@@ -12,6 +12,19 @@ button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
   opacity: 0; transition: opacity .3s; }
 #osd.on { opacity: 1; transition: none; }
 #osd b { color: #6ee7a0; font-variant-numeric: tabular-nums; }
+/* 채널을 바꾸면 TV처럼 아래에 잠깐 나오는 채널 표시 */
+#banner { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 1.1em;
+  padding: 3.2em 5% 1.5em; font-size: clamp(13px, 1.75vw, 34px); line-height: 1.3; pointer-events: none;
+  background: linear-gradient(transparent, rgba(6, 8, 14, .78) 42%, rgba(6, 8, 14, .94)); opacity: 0; transition: opacity .4s; }
+#banner.on { opacity: 1; transition: none; }
+#bnNo { min-width: 1.6em; font-size: 3.1em; line-height: 1; text-align: center; color: #6ee7a0; font-variant-numeric: tabular-nums; }
+#banner > div { display: flex; flex-direction: column; gap: .15em; }
+#banner > div:nth-child(2) { flex: 1; min-width: 0; }
+#bnName, #bnTitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#bnName { font-size: 1.6em; }
+#bnTitle { min-height: 1.3em; color: #d3d8e4; }
+#bnSide { align-items: flex-end; white-space: nowrap; color: #b4bccd; }
+#bnTime { font-size: 1.35em; color: #f3f4f6; font-variant-numeric: tabular-nums; }
 #notice { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px;
   background: #0b0d13; font-size: clamp(16px, 2vw, 26px); line-height: 1.6; white-space: pre-line; }
 #sound { position: absolute; left: 4%; top: 4%; padding: .6em 1.1em; border-radius: 999px; background: #ffd166; color: #16181f; font-weight: 700; }

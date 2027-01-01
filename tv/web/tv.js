@@ -5,6 +5,8 @@
   const TUNE_DELAY = 250;      // 채널을 연달아 넘길 때는 멈춘 채널만 재생
   const DIGIT_WAIT = 1500;
   const RETRIES = 3;
+  const BANNER_STAY = 4000;    // 채널 표시는 방송이 나오기 시작하고 이만큼 뒤에 사라짐
+  const BANNER_MAX = 10000;    // 방송이 늦게 나와도 이만큼이면 사라짐
   const YT = "https://www.youtube.com";
   const YT_WIDTH = 3840;       // 유튜브는 플레이어 크기(실제 픽셀)에 맞춰 화질을 고릅니다
   const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
@@ -42,6 +44,22 @@
     if (!hold) osdTimer = setTimeout(() => $("osd").classList.remove("on"), 3000);
   }
 
+  // 채널을 바꿀 때 TV처럼 아래에 나오는 채널 표시
+  let bannerTimer, bannerWaits = false;
+  function hideBanner() { clearTimeout(bannerTimer); bannerWaits = false; $("banner").classList.remove("on"); }
+  function showBanner(ch, stay) {
+    $("bnNo").textContent = ch.no;
+    $("bnName").textContent = ch.name;
+    $("bnGroup").textContent = ch.group || "";
+    $("bnTime").textContent = new Date().toLocaleTimeString("ko-KR", { hour: "numeric", minute: "2-digit" });
+    $("banner").classList.add("on");
+    bannerWaits = !stay;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, stay || BANNER_MAX);
+  }
+  // 지금 나오는 프로그램 제목 (유튜브 채널만 알 수 있습니다)
+  const programTitle = (text) => { $("bnTitle").textContent = text || ""; };
+
   function notice(text) {
     $("notice").textContent = text || "";
     $("notice").hidden = !text;
@@ -68,7 +86,13 @@
   let watch = null, pending = null, skips = 0, dir = 1;
 
   // 재생 상태: "play" 나오는 중, "wait" 기다리는 중, "idle" 시작 전
-  const report = (state) => { if (watch) watch.state = state; };
+  const report = (state) => {
+    if (watch) watch.state = state;
+    if (state !== "play" || !bannerWaits) return;
+    bannerWaits = false;
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, BANNER_STAY);
+  };
 
   function startWatch(ch) {
     if (!inApp) return;
@@ -146,7 +170,8 @@
     const ch = channels[i];
     store.set("tv.last", ch.name); // 번호는 편성표가 바뀌면 달라집니다
     $("railNo").textContent = "CH " + ch.no;
-    if (!inApp) osd(ch.no, ch.name); // 앱에서는 뒤로가기를 눌렀을 때만 화면에 표시합니다
+    programTitle("");
+    showBanner(ch);
     stopWatch();
     stop();
     stop = () => {};
@@ -277,6 +302,20 @@
     // 목록에서 재생이 막힌 영상은 건너뜁니다
     let skipped = null;
     const skipVideo = () => ++broken > LIST_ERRORS ? next() : send({ event: "command", func: "nextVideo", args: [] });
+    // 프로그램 제목. 목록에서 영상이 바뀌면 플레이어는 주소만 알려 주므로, 앱이 공개 영상 정보에서 제목을 받습니다.
+    let showing = null, asking = 0;
+    const onVideo = (id, title) => {
+      if (title) { showing = id; clearTimeout(asking); return programTitle(title); }
+      if (!id || id === showing) return;
+      showing = id;
+      programTitle("");
+      clearTimeout(asking);
+      if (inApp) asking = setTimeout(async () => {
+        const info = `${YT}/oembed?format=json&url=${encodeURIComponent(`${YT}/watch?v=${id}`)}`;
+        const text = await fetch(viaApp(info)).then((r) => r.ok && r.json()).then((j) => j && j.title).catch(() => null);
+        if (!dead && showing === id && text) programTitle(text);
+      }, 200);
+    };
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
@@ -294,7 +333,11 @@
       if (videos && videos.length) {
         picked = true; // 틀 때마다 최근 영상(재생목록이면 전체) 가운데 아무거나 하나부터
         const count = Math.min(ch.whole ? Infinity : LIST_RECENT, videos.length);
-        if (count > 1) send({ event: "command", func: "playVideoAt", args: [Math.floor(Math.random() * count)] });
+        const start = Math.floor(Math.random() * count);
+        if (count > 1) send({ event: "command", func: "playVideoAt", args: [start] });
+        if (!start && video) onVideo(video.video_id, video.title);
+      } else if (m.info && (video || m.info.videoUrl) && (picked || !ch.list)) {
+        onVideo((video && video.video_id) || (/[?&]v=([\w-]{11})/.exec(m.info.videoUrl) || [])[1], video && video.title);
       }
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
       if (typeof state === "number") {
@@ -304,7 +347,7 @@
     };
     addEventListener("message", onMessage);
     next();
-    return () => { dead = true; clearTimeout(reopening); removeEventListener("message", onMessage); };
+    return () => { dead = true; clearTimeout(reopening); clearTimeout(asking); removeEventListener("message", onMessage); };
   }
 
   function drawGuide() {
@@ -344,12 +387,14 @@
     document.documentElement.classList.toggle("menu", open);
     dispatchEvent(new Event("resize")); // 버튼이 나오고 들어가면 화면 크기가 바뀝니다
     if (open) { cursor = cur; drawGuide(); }
+    if (open) hideBanner();
     if (inApp && open) osd(channels[cur].no, channels[cur].name, true);
     else if (inApp && !digits) $("osd").classList.remove("on");
   }
 
   function digit(d) {
     digits = (digits + d).slice(-3);
+    hideBanner();
     osd(digits, "", true);
     clearTimeout(digitTimer);
     digitTimer = setTimeout(goDigits, DIGIT_WAIT);
@@ -384,7 +429,8 @@
       if (digits) goDigits();
       else if (open && cursor === channels.length) restoreAll();
       else if (open) { toggleGuide(false); tune(cursor); }
-      else if (!inApp) toggleGuide(true);
+      else if (inApp) showBanner(channels[cur], BANNER_STAY); // 지금 보는 채널 확인
+      else toggleGuide(true);
     } else if (a === "list") toggleGuide();
     else if (a === "back") tune(prev);
     else if (a === "close") { if (!open) return false; toggleGuide(false); }
