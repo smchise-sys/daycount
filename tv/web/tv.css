@@ -1,0 +1,35 @@
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html, body { height: 100%; background: #000; color: #f3f4f6; overflow: hidden;
+  font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
+#tv { display: flex; height: 100%; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#screen { position: relative; flex: 1; min-width: 0; min-height: 0; background: #000; }
+#player, #player > * { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+#osd { position: absolute; top: 4%; right: 4%; display: flex; align-items: baseline; gap: .5em; padding: .3em .7em;
+  background: rgba(8, 10, 16, .8); border-radius: 8px; font-size: clamp(18px, 3vw, 40px); pointer-events: none;
+  opacity: 0; transition: opacity .3s; }
+#osd.on { opacity: 1; transition: none; }
+#osd b { color: #6ee7a0; font-variant-numeric: tabular-nums; }
+#notice { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 24px;
+  background: #0b0d13; font-size: clamp(16px, 2vw, 26px); line-height: 1.6; white-space: pre-line; }
+#sound { position: absolute; left: 4%; top: 4%; padding: .6em 1.1em; border-radius: 999px; background: #ffd166; color: #16181f; font-weight: 700; }
+#rail { flex: none; width: 76px; display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 8px; background: #11141c; }
+#rail button { min-height: 52px; border-radius: 10px; background: #232838; }
+#rail button:active { background: #39415a; }
+#railNo { text-align: center; font-weight: 700; color: #6ee7a0; }
+#guide { position: fixed; z-index: 2; top: 0; bottom: 0; left: 0; width: min(340px, 80vw); overflow-y: auto; background: rgba(13, 16, 24, .96); }
+#list { list-style: none; padding: 12px; }
+#list button { width: 100%; display: flex; gap: 14px; padding: 13px 14px; border-radius: 8px; background: none; text-align: left; font-size: 18px; }
+#list b { width: 2em; text-align: right; color: #6ee7a0; }
+#list button.sel { background: #2b3350; }
+/* 리모컨으로 쓰는 TV에서는 화면 버튼을 숨깁니다. */
+.remote #rail { display: none; }
+@media (orientation: portrait) {
+  #tv { flex-direction: column; }
+  #screen { flex: none; width: 100%; aspect-ratio: 16 / 9; }
+  #rail { flex: 1; width: 100%; display: grid; grid-template-columns: 1fr 1fr; align-content: center; gap: 14px; padding: 24px; }
+  #rail button { min-height: 84px; font-size: 20px; }
+  #railNo { grid-column: 1 / -1; grid-row: 1; font-size: 28px; }
+}

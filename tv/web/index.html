@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>채널 TV</title>
+<link rel="stylesheet" href="tv.css">
+</head>
+<body>
+<main id="tv">
+  <section id="screen" aria-label="방송 화면">
+    <div id="player"></div>
+    <div id="notice" role="status" hidden></div>
+    <div id="osd" aria-live="polite"><b id="osdNo"></b><span id="osdName"></span></div>
+    <button id="sound" type="button" hidden>소리 켜기</button>
+  </section>
+  <nav id="rail" aria-label="리모컨">
+    <button type="button" data-act="up" aria-label="채널 올리기">▲</button>
+    <span id="railNo">CH</span>
+    <button type="button" data-act="down" aria-label="채널 내리기">▼</button>
+    <button type="button" data-act="back" aria-label="이전 채널">이전</button>
+    <button type="button" data-act="list" aria-label="채널 목록">목록</button>
+  </nav>
+  <aside id="guide" aria-label="채널 목록" hidden><ol id="list"></ol></aside>
+</main>
+<script src="vendor/hls.light.min.js"></script>
+<script src="channels.js"></script>
+<script src="tv.js"></script>
+</body>
+</html>
