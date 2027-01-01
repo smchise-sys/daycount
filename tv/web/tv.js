@@ -52,7 +52,7 @@
     if (i !== cur) prev = cur;
     cur = i;
     const ch = channels[i];
-    store.set("tv.last", String(ch.no));
+    store.set("tv.last", ch.name); // 번호는 편성표가 바뀌면 달라집니다
     $("railNo").textContent = "CH " + ch.no;
     osd(ch.no, ch.name);
     stop();
@@ -157,7 +157,7 @@
   }
 
   function drawGuide() {
-    $("list").replaceChildren(...channels.map((ch, i) => {
+    $("list").replaceChildren(...channels.flatMap((ch, i) => {
       const li = document.createElement("li"), b = document.createElement("button"), no = document.createElement("b");
       b.type = "button";
       no.textContent = ch.no;
@@ -165,9 +165,19 @@
       b.classList.toggle("sel", i === cursor);
       b.onclick = () => { toggleGuide(false); tune(i); };
       li.append(b);
-      return li;
+      if (!ch.group || (i && channels[i - 1].group === ch.group)) return [li];
+      const head = document.createElement("li");
+      head.className = "group";
+      head.textContent = ch.group;
+      return [head, li];
     }));
-    $("list").children[cursor].scrollIntoView({ block: "nearest" });
+    $("list").querySelector(".sel").scrollIntoView({ block: "center" });
+  }
+  // 다음(1) 또는 이전(-1) 분야의 첫 채널
+  function otherGroup(from, step) {
+    const starts = channels.map((_, i) => i).filter((i) => !i || channels[i].group !== channels[i - 1].group);
+    const here = starts.filter((i) => i <= from).length - 1;
+    return starts[(here + step + starts.length) % starts.length];
   }
   function toggleGuide(open = $("guide").hidden) {
     $("guide").hidden = !open;
@@ -198,7 +208,10 @@
         drawGuide();
       } else tune(cur + (a === "up" ? 1 : -1));
     } else if (a === "chup" || a === "chdown") { toggleGuide(false); tune(cur + (a === "chup" ? 1 : -1)); }
-    else if (a === "ok") {
+    else if (a === "left" || a === "right") {
+      const to = otherGroup(open ? cursor : cur, a === "left" ? -1 : 1);
+      if (open) { cursor = to; drawGuide(); } else tune(to);
+    } else if (a === "ok") {
       if (digits) goDigits();
       else if (open) { toggleGuide(false); tune(cursor); }
       else toggleGuide(true);
@@ -211,7 +224,7 @@
   }
   window.tvKey = act;
 
-  const KEYS = { ArrowUp: "up", ArrowDown: "down", PageUp: "chup", PageDown: "chdown", ChannelUp: "chup", ChannelDown: "chdown",
+  const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", PageUp: "chup", PageDown: "chdown", ChannelUp: "chup", ChannelDown: "chdown",
     Enter: "ok", g: "list", Backspace: "back", Escape: "close", f: "full" };
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -241,7 +254,7 @@
   }, { passive: true });
 
   if (new URLSearchParams(location.search).has("remote")) document.documentElement.classList.add("remote");
-  const last = channels.findIndex((c) => String(c.no) === store.get("tv.last"));
+  const last = channels.findIndex((c) => c.name === store.get("tv.last"));
   cur = prev = Math.max(0, last);
   tune(cur);
 })();

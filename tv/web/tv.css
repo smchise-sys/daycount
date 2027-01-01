@@ -23,6 +23,7 @@ button:focus-visible { outline: 3px solid #ffd166; outline-offset: -3px; }
 #list { list-style: none; padding: 12px; }
 #list button { width: 100%; display: flex; gap: 14px; padding: 13px 14px; border-radius: 8px; background: none; text-align: left; font-size: 18px; }
 #list b { width: 2em; text-align: right; color: #6ee7a0; }
+#list .group { padding: 18px 14px 6px; color: #9aa3b8; font-size: 15px; font-weight: 700; }
 #list button.sel { background: #2b3350; }
 /* 리모컨으로 쓰는 TV에서는 화면 버튼을 숨깁니다. */
 .remote #rail { display: none; }
