@@ -334,12 +334,14 @@
         if (!dead && showing === id && text && (!named || korean(text))) { named = true; programTitle(text); }
       }, 200);
     };
-    // 유튜브가 알아서 켜는 (외국어일 때도 있는) 자막을 끕니다. 영상이 바뀌면 다시 켜지고,
-    // 자막 기능이 늦게 켜지면 그 전에 보낸 명령은 소용이 없어 몇 번 나눠 보냅니다.
+    // 유튜브가 알아서 켜는 (외국어일 때도 있는) 자막을 끕니다. 기능을 내리는 unloadModule은 다음 영상에서 다시 켜지지만,
+    // 자막 선택을 비우면 다음 영상에서도 꺼져 있습니다. 느린 TV에서는 자막 기능이 한참 뒤에 켜지므로,
+    // 미리 몇 번 보내 두고 켜졌다는 신호(apiInfoDelivery)가 올 때마다 또 끕니다.
     let hiding = [];
+    const noCaptions = () => send({ event: "command", func: "setOption", args: ["captions", "track", {}] });
     const hideCaptions = () => {
       hiding.forEach(clearTimeout);
-      hiding = [0, 500, 1500, 4000].map((ms) => setTimeout(() => send({ event: "command", func: "unloadModule", args: ["captions"] }), ms));
+      hiding = [0, 500, 1500, 4000].map((ms) => setTimeout(noCaptions, ms));
     };
     const onMessage = (e) => {
       if (e.origin !== YT || !frame || e.source !== frame.contentWindow) return;
@@ -375,6 +377,8 @@
       if (ids && picked && m.info) remember(id, m.info.currentTime);
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
       if (m.event === "onStateChange" && !ch.sub) hideCaptions();
+      const captions = m.event === "apiInfoDelivery" && m.info && m.info.captions;
+      if (captions && captions.track && captions.track.languageCode && !ch.sub) noCaptions();
       if (typeof state === "number") {
         if (state === 1) broken = 0;
         report(state === 1 ? "play" : state === 3 ? "wait" : "idle");
