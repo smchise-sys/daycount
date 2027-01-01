@@ -8,6 +8,7 @@
   const BANNER_STAY = 4000;    // 채널 표시는 방송이 나오기 시작하고 이만큼 뒤에 사라짐
   const BANNER_MAX = 10000;    // 방송이 늦게 나와도 이만큼이면 사라짐
   const YT = "https://www.youtube.com";
+  const SEEN_EVERY = 5000;     // 드라마를 보던 자리를 이만큼마다 저장
   const LIST_RECENT = 30;      // 이어 틀기 채널은 최근 영상 이만큼 가운데서 시작
   const LIST_ERRORS = 8;
   const LIST_REOPEN = 1500;    // ms
@@ -294,7 +295,24 @@
     };
     // 목록에서 재생이 막힌 영상은 건너뜁니다
     let skipped = null;
-    const skipVideo = () => ++broken > LIST_ERRORS ? next() : send({ event: "command", func: "nextVideo", args: [] });
+    const skipVideo = () => {
+      resumed = true;
+      if (++broken > LIST_ERRORS) next(); else send({ event: "command", func: "nextVideo", args: [] });
+    };
+    // 본편을 차례로 트는 드라마(ids)는 보던 화의 보던 자리를 저장해 두고 거기서 이어 봅니다. 처음이면 1화부터.
+    const seen = ids && store.json("tv.seen", {})[ch.name];
+    const episode = ids && seen ? Math.max(0, ids.indexOf(seen[0])) : 0;
+    const from = ids && seen && ids[episode] === seen[0] ? seen[1] : 0;
+    let resumed = false, watching = null, savedAt = 0; // 이어 볼 화가 열리기 전에 잠깐 뜨는 1화는 저장하지 않습니다
+    const remember = (id, time) => {
+      if (!resumed && id === ids[episode]) { resumed = true; watching = id; savedAt = Date.now(); }
+      if (!resumed) return;
+      const moved = id && id !== watching && ids.includes(id);
+      if (moved) watching = id;
+      else if (typeof time !== "number" || !watching || Date.now() - savedAt < SEEN_EVERY) return;
+      savedAt = Date.now();
+      store.set("tv.seen", JSON.stringify({ ...store.json("tv.seen", {}), [ch.name]: [watching, moved ? 0 : Math.floor(time)] }));
+    };
     // 프로그램 제목. 목록에서 영상이 바뀌면 플레이어는 주소만 알려 주므로, 앱이 공개 영상 정보에서 제목을 받습니다.
     // 제목을 여러 언어로 올린 영상은 플레이어가 외국어 제목을 줄 때가 있어, 한글 제목을 찾으면 그것을 씁니다.
     const korean = (text) => /[가-힣]/.test(text);
@@ -337,15 +355,24 @@
         return skipVideo();
       }
       const videos = ch.list && !picked && m.info && m.info.playlist;
-      if (videos && videos.length) {
+      const id = m.info && ((video && video.video_id) || (/[?&]v=([\w-]{11})/.exec(m.info.videoUrl) || [])[1]);
+      if (ids && videos && videos.length) {
+        picked = true;
+        hideCaptions(); // 1화를 그대로 틀면 상태가 안 바뀌어 아래에서 꺼지지 않습니다
+        if (episode || from) {
+          send({ event: "command", func: "loadPlaylist", args: [ids, episode, from] });
+          send({ event: "command", func: "setLoop", args: [true] });
+        } else onVideo(id, video && video.title);
+      } else if (videos && videos.length) {
         picked = true; // 틀 때마다 최근 영상(재생목록이면 전체) 가운데 아무거나 하나부터
         const count = Math.min(ch.whole ? Infinity : LIST_RECENT, videos.length);
         const start = Math.floor(Math.random() * count);
         if (count > 1) send({ event: "command", func: "playVideoAt", args: [start] });
         if (!start && video) onVideo(video.video_id, video.title);
       } else if (m.info && (video || m.info.videoUrl) && (picked || !ch.list)) {
-        onVideo((video && video.video_id) || (/[?&]v=([\w-]{11})/.exec(m.info.videoUrl) || [])[1], video && video.title);
+        onVideo(id, video && video.title);
       }
+      if (ids && picked && m.info) remember(id, m.info.currentTime);
       const state = m.event === "onStateChange" ? m.info : m.info && m.info.playerState;
       if (m.event === "onStateChange" && !ch.sub) hideCaptions();
       if (typeof state === "number") {
